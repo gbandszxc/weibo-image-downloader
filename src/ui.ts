@@ -1,4 +1,5 @@
 import { renderFilenameTemplate, DEFAULT_FILENAME_TEMPLATE } from "./utils.ts";
+import { bindMediaDragSelection } from "./media-drag-selection.ts";
 
 /** 媒体条目：与各平台适配器产出的媒体项结构对齐的最小形状。 */
 export type MediaItemKind = "image" | "gif" | "livephoto" | "video";
@@ -485,7 +486,6 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                 const check = documentRef.createElement("span");
                 check.className = "weibo-img-select-check";
                 check.setAttribute("aria-hidden", "true");
-                check.textContent = "✓";
                 thumb.appendChild(check);
 
                 entry.appendChild(input);
@@ -525,6 +525,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             getInputs().forEach((input) => {
                 input.addEventListener("change", updateSelectionState);
             });
+            const resetDragSelection = bindMediaDragSelection(list, config.LONG_PRESS_MS, updateSelectionState);
 
             toggleAllBtn.addEventListener("click", () => {
                 const shouldCheckAll = !areAllChecked();
@@ -636,6 +637,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             windowRef.addEventListener?.("resize", syncScrollbar);
 
             const cleanup = (): void => {
+                resetDragSelection();
                 if (scrollIdleTimer) {
                     clearTimeout(scrollIdleTimer);
                     scrollIdleTimer = null;

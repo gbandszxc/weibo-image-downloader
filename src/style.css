@@ -130,7 +130,7 @@
     overflow-x: hidden;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    /* 移动端：允许网格内单指纵向滑动与双指缩放，横向拖动留给页面/系统手势 */
+    /* 单指纵向滚动与双指缩放保持可用，长按选图时由脚本拦截滑动 */
     touch-action: pan-y pinch-zoom;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -215,6 +215,9 @@
     background: #f3f4f6;
     overflow: hidden;
     cursor: pointer;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     box-sizing: border-box;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -297,14 +300,11 @@
     z-index: 2;
     width: 16px;
     height: 16px;
+    display: grid;
+    place-items: center;
     border: 1.5px solid rgba(255, 255, 255, 0.9);
     border-radius: 50%;
     background: rgba(0, 0, 0, 0.28);
-    color: transparent;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 16px;
-    text-align: center;
     box-sizing: border-box;
     pointer-events: none;
     transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -313,7 +313,16 @@
 .weibo-img-select-item:has(input:checked) .weibo-img-select-check {
     background: #ff8200;
     border-color: #ff8200;
-    color: #ffffff;
+}
+
+.weibo-img-select-item:has(input:checked) .weibo-img-select-check::before {
+    content: "";
+    width: 10px;
+    height: 7px;
+    background: #ffffff;
+    clip-path: polygon(0 50%, 12% 34%, 36% 68%, 88% 0, 100% 17%, 36% 100%);
+    /* 略微上提，平衡对钩集中在下半部的笔画。 */
+    transform: translateY(-0.25px);
 }
 
 .weibo-img-select-actions {
