@@ -119,6 +119,22 @@ test("captured X GIF posts remain GIF items with video download disabled", () =>
     }
 });
 
+test("new X identifies a GIF without legacy video container metadata", () => {
+    const platform = createXPlatformForTests();
+    const videoUrl = "https://video.twimg.com/tweet_video/HVT6xe7XIAArWIP.mp4";
+    const media = platform.getDomMediaItems(createQueryContainer({
+        video: [{
+            currentSrc: videoUrl,
+            poster: "https://pbs.twimg.com/tweet_video_thumb/HVT6xe7XIAArWIP?name=medium",
+            closest: () => null
+        }]
+    }));
+
+    assert.deepEqual(media.map(({ kind, imageUrl }) => ({ kind, imageUrl })), [
+        { kind: "gif", imageUrl: videoUrl }
+    ]);
+});
+
 test("x platform keeps photo items, converts GIF videos to downloadable media, and skips pure videos", () => {
     const platform = createXPlatformForTests();
 
@@ -983,6 +999,38 @@ function createXPlatformForViewer({ configOverrides = {}, pathname, response }: 
 
 const photoViewerStatusId = "2108945148247744602";
 const videoViewerStatusId = "2108443410713772335";
+
+test("new X reads all carousel photos only for the main post in the media viewer", () => {
+    const { platform } = createXPlatformForViewer({
+        pathname: `/someone/status/${photoViewerStatusId}/photo/1`,
+        response: {}
+    });
+    const photos = [
+        { src: "https://pbs.twimg.com/media/PhotoA?format=jpg&name=large" },
+        { src: "https://pbs.twimg.com/media/PhotoB?format=jpg&name=large" }
+    ];
+    const carousel = createQueryContainer({ 'img[src*="pbs.twimg.com/media/"]': photos });
+    const dialog = createQueryContainer({
+        '[data-slot="xds-modal-scroller"] [role="group"] > [role="list"]': carousel
+    });
+    function createPost(id: string) {
+        const post = {
+            closest: (selector: string) =>
+                selector === '[data-slot="xds-modal-surface"][role="dialog"]' ? dialog : null,
+            querySelectorAll: (selector: string) => selector === 'a[data-base-ui-tooltip-trigger][href*="/status/"]'
+                ? [{ pathname: `/someone/status/${id}/history`, closest: () => post }]
+                : []
+        } as unknown as Element;
+        return post;
+    }
+
+    const media = platform.getDomMediaItems(createPost(photoViewerStatusId));
+    assert.deepEqual(media.map((item) => item.imageUrl), [
+        "https://pbs.twimg.com/media/PhotoA?format=jpg&name=orig",
+        "https://pbs.twimg.com/media/PhotoB?format=jpg&name=orig"
+    ]);
+    assert.deepEqual(platform.getDomMediaItems(createPost("123")), []);
+});
 
 const photoStatusResponse = {
     data: {

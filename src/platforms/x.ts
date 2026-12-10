@@ -90,7 +90,10 @@ export type XPlatform = {
 
 export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFileExtensionFromUrl }: XPlatformDeps): XPlatform {
     const imageSelectors = ['article img[src*="twimg.com"]'];
-    const postSelectors = ['article[data-testid="tweet"]'];
+    const legacyPostSelector = 'article[data-testid="tweet"]';
+    const replyActionSelector = '[role="group"] [data-engagement-action="reply"]';
+    const postSelectors = [`${legacyPostSelector}, article:has(${replyActionSelector})`];
+    const statusTooltipSelector = 'a[data-base-ui-tooltip-trigger][href*="/status/"]';
     const tweetResultOperationId = "SgZWKwvBiOKrSC0QeOGvXw";
     const tweetResultFeatures = {
         creator_subscriptions_tweet_preview_api_enabled: true,
@@ -222,6 +225,9 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
     }
 
     function isGifVideo(video: HTMLVideoElement): boolean {
+        if (video.poster?.startsWith("https://pbs.twimg.com/tweet_video_thumb/")) {
+            return true;
+        }
         const container = getVideoMediaContainer(video);
         const text = container?.textContent || "";
         return /\bGIF\b/i.test(text);
@@ -265,11 +271,11 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         return alt.includes("视频") || alt.includes("video");
     }
 
-    function findImagesInPost(container: Element): HTMLImageElement[] {
+    function findImagesInPost(container: Element, selectors = imageSelectors): HTMLImageElement[] {
         const images: HTMLImageElement[] = [];
         const seen = new Set<string>();
 
-        for (const selector of imageSelectors) {
+        for (const selector of selectors) {
             try {
                 const elements = container.querySelectorAll<HTMLImageElement>(selector);
                 elements.forEach((img) => {
@@ -357,7 +363,11 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         const mediaItems: XMediaItem[] = [];
         const seen = new Set<string>();
 
+        const photoCarousel = getPhotoViewerCarousel(container);
         const photoImages = findImagesInPost(container);
+        if (photoCarousel) {
+            photoImages.unshift(...findImagesInPost(photoCarousel, ['img[src*="pbs.twimg.com/media/"]']));
+        }
         photoImages.forEach((img) => {
             const url = getOriginalImageUrl(img.src);
             if (!url) {
@@ -432,14 +442,15 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         return match ? match[1] : base;
     }
 
-    // 媒体预览页（/status/:id/photo|video/:n）打开时，右栏主推文渲染在 #layers 内，
-    // 媒体本体在预览左栏、不在推文 DOM 子树里，按 URL 匹配出正在查看的这条推文走接口解析。
+    // 媒体预览左栏和推文右栏分开渲染，用当前路径与右栏帖子 ID 确认主帖。
+    const mediaViewerDialogSelector = '[data-slot="xds-modal-surface"][role="dialog"]';
+
     function isMediaViewerMainArticle(postContainer: Element): boolean {
         if (!postContainer || typeof postContainer.closest !== "function") {
             return false;
         }
 
-        if (!postContainer.closest("#layers")) {
+        if (!postContainer.closest("#layers") && !postContainer.closest(mediaViewerDialogSelector)) {
             return false;
         }
 
@@ -449,7 +460,17 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         }
 
         const pathname = windowRef.location && windowRef.location.pathname;
-        return new RegExp(`/status/${statusId}/(?:photo|video)/\\d+`).test(pathname || "");
+        return new RegExp(`/status/${statusId}/(?:photo|video)/\\d+$`).test(pathname || "");
+    }
+
+    function getPhotoViewerCarousel(post: Element): Element | null {
+        const pathname = windowRef.location?.pathname || "";
+        if (!/\/photo\/\d+$/.test(pathname) || !isMediaViewerMainArticle(post)) {
+            return null;
+        }
+
+        return post.closest(mediaViewerDialogSelector)
+            ?.querySelector('[data-slot="xds-modal-scroller"] [role="group"] > [role="list"]') || null;
     }
 
     function resolvePostMediaItems(postContainer: Element, fallbackItems: XMediaItem[]): XMediaItem[] | Promise<XMediaItem[]> {
@@ -457,7 +478,6 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         if (!isVideoDownloadEnabled() && !isViewerMainArticle) {
             return fallbackItems;
         }
-
         const statusId = getPostId(postContainer);
         if (!statusId) {
             return fallbackItems;
@@ -512,21 +532,30 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         return postSelectors;
     }
 
-    function isMainTweet(container: Element): boolean {
-        const article = container.closest('article[data-testid="tweet"]');
-        if (!article) {
-            return false;
+    function shouldSkipPost(post: Element): boolean {
+        if (post.matches(legacyPostSelector)) {
+            return post.querySelector("time") === null;
         }
 
-        const timeEl = article.querySelector("time");
-        return timeEl !== null;
+        const replyActions = post.querySelectorAll(replyActionSelector);
+        return !Array.from(replyActions).some((action) => action.closest("article") === post);
     }
 
-    function shouldSkipPost(post: Element): boolean {
-        return !isMainTweet(post);
+    function getPostTimestampLink(post: Element): HTMLAnchorElement | undefined {
+        const links = post.querySelectorAll<HTMLAnchorElement>(statusTooltipSelector);
+        return Array.from(links).find((link) =>
+            /^\/[^/]+\/status\/\d+(?:\/history)?$/.test(link.pathname) && link.closest("article") === post
+        );
     }
 
     function getPostId(postContainer: Element): string {
+        const timestampLink = typeof postContainer.querySelectorAll === "function"
+            ? getPostTimestampLink(postContainer)
+            : undefined;
+        if (timestampLink) {
+            return timestampLink.pathname.split("/")[3];
+        }
+
         const timeElements: Iterable<Element> = typeof postContainer.querySelectorAll === "function"
             ? postContainer.querySelectorAll("time")
             : [postContainer.querySelector("time")].filter(Boolean) as Element[];
@@ -756,6 +785,17 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
                 parent.parentNode.insertBefore(btn, parent.nextSibling || null);
                 return true;
             }
+        }
+
+        const authorRow = post.querySelector('[data-anchor-to-hovered-child]');
+        if (authorRow) {
+            const timestampLink = getPostTimestampLink(post);
+            // 列表页的时间链接与作者同排，详情页的时间单列在正文下方。
+            const target = timestampLink && authorRow.parentElement?.contains(timestampLink)
+                ? timestampLink.parentElement || authorRow
+                : authorRow;
+            target.appendChild(btn);
+            return true;
         }
 
         const timeEl = post.querySelector("time");

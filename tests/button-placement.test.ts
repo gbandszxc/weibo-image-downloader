@@ -418,6 +418,53 @@ test("button placement matches current weibo and x page rules", async (t) => {
         assert.deepEqual(timeRow.calls, [{ node: btn, before: timeParent.nextElementSibling }]);
     });
 
+    await t.test("new X uses a post's own actions and places the button by its header", () => {
+        const platform = createXPlatformForTests();
+        const btn = { id: "btn" } as HTMLElement;
+        const timestampRow = createAppendRecorder("timestamp-row");
+        const authorRow = {
+            ...createAppendRecorder("author-row"),
+            parentElement: {
+                contains(link: unknown) {
+                    return link === timestamp && timestampIsInHeader;
+                }
+            }
+        };
+        let timestampIsInHeader = true;
+        const timestamp = {
+            pathname: "/author/status/123",
+            closest: () => post,
+            parentElement: timestampRow
+        };
+        const quoteTimestamp = {
+            pathname: "/quoted/status/456",
+            closest: () => ({})
+        };
+        const replyAction = { closest: () => post };
+        const post = {
+            matches: () => false,
+            querySelector(selector: string) {
+                return selector === "[data-anchor-to-hovered-child]" ? authorRow : null;
+            },
+            querySelectorAll(selector: string) {
+                if (selector === 'a[data-base-ui-tooltip-trigger][href*="/status/"]') {
+                    return [quoteTimestamp, timestamp];
+                }
+                return selector.includes('data-engagement-action="reply"') ? [replyAction] : [];
+            }
+        } as unknown as Element;
+
+        assert.equal(platform.shouldSkipPost({ ...post } as Element), true, "outer wrapper does not own the actions");
+        assert.equal(platform.shouldSkipPost(post), false);
+        assert.equal(platform.getPostId(post), "123");
+        assert.equal(platform.insertDownloadButton({ post, btn }), true);
+        assert.deepEqual(timestampRow.appended, [btn]);
+
+        timestampIsInHeader = false;
+        assert.equal(platform.insertDownloadButton({ post, btn }), true);
+        assert.deepEqual(authorRow.appended, [btn]);
+    });
+
     await t.test("x finally falls back to the action group when neither header nor time row exists", () => {
         const platform = createXPlatformForTests();
         const btn = { id: "btn" } as HTMLElement;

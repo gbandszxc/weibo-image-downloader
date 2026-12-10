@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         微博/X图片批量下载器
 // @namespace    http://tampermonkey.net/
-// @version      1.5.12
+// @version      1.5.13
 // @description  一键下载微博和X帖子中的所有图片为原图，可选开启视频下载
 // @author       gbandszxc
 // @match        https://weibo.com/*
@@ -1751,7 +1751,10 @@ OR OTHER DEALINGS IN THE SOFTWARE.
   // src/platforms/x.ts
   function createXPlatform({ config = {}, windowRef, fetchRef, log, getFileExtensionFromUrl }) {
     const imageSelectors = ['article img[src*="twimg.com"]'];
-    const postSelectors = ['article[data-testid="tweet"]'];
+    const legacyPostSelector = 'article[data-testid="tweet"]';
+    const replyActionSelector = '[role="group"] [data-engagement-action="reply"]';
+    const postSelectors = [`${legacyPostSelector}, article:has(${replyActionSelector})`];
+    const statusTooltipSelector = 'a[data-base-ui-tooltip-trigger][href*="/status/"]';
     const tweetResultOperationId = "SgZWKwvBiOKrSC0QeOGvXw";
     const tweetResultFeatures = {
       creator_subscriptions_tweet_preview_api_enabled: true,
@@ -1867,6 +1870,9 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       return node.closest('[data-testid="videoComponent"]') || node.closest('[data-testid="videoPlayer"]') || node.closest("[data-testid]");
     }
     function isGifVideo(video) {
+      if (video.poster?.startsWith("https://pbs.twimg.com/tweet_video_thumb/")) {
+        return true;
+      }
       const container = getVideoMediaContainer(video);
       const text = container?.textContent || "";
       return /\bGIF\b/i.test(text);
@@ -1896,10 +1902,10 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       const alt = typeof img.alt === "string" ? img.alt.toLowerCase() : "";
       return alt.includes("视频") || alt.includes("video");
     }
-    function findImagesInPost(container) {
+    function findImagesInPost(container, selectors = imageSelectors) {
       const images = [];
       const seen = /* @__PURE__ */ new Set();
-      for (const selector of imageSelectors) {
+      for (const selector of selectors) {
         try {
           const elements = container.querySelectorAll(selector);
           elements.forEach((img) => {
@@ -1969,7 +1975,11 @@ OR OTHER DEALINGS IN THE SOFTWARE.
     function getDomMediaItems(container) {
       const mediaItems = [];
       const seen = /* @__PURE__ */ new Set();
+      const photoCarousel = getPhotoViewerCarousel(container);
       const photoImages = findImagesInPost(container);
+      if (photoCarousel) {
+        photoImages.unshift(...findImagesInPost(photoCarousel, ['img[src*="pbs.twimg.com/media/"]']));
+      }
       photoImages.forEach((img) => {
         const url = getOriginalImageUrl(img.src);
         if (!url) {
@@ -2032,11 +2042,12 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       const match = base.match(/^(https:\/\/pbs\.twimg\.com\/media\/[^/?]+?)(?:\.[a-zA-Z0-9]+)?$/);
       return match ? match[1] : base;
     }
+    const mediaViewerDialogSelector = '[data-slot="xds-modal-surface"][role="dialog"]';
     function isMediaViewerMainArticle(postContainer) {
       if (!postContainer || typeof postContainer.closest !== "function") {
         return false;
       }
-      if (!postContainer.closest("#layers")) {
+      if (!postContainer.closest("#layers") && !postContainer.closest(mediaViewerDialogSelector)) {
         return false;
       }
       const statusId = getPostId(postContainer);
@@ -2044,7 +2055,14 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         return false;
       }
       const pathname = windowRef.location && windowRef.location.pathname;
-      return new RegExp(`/status/${statusId}/(?:photo|video)/\\d+`).test(pathname || "");
+      return new RegExp(`/status/${statusId}/(?:photo|video)/\\d+$`).test(pathname || "");
+    }
+    function getPhotoViewerCarousel(post) {
+      const pathname = windowRef.location?.pathname || "";
+      if (!/\/photo\/\d+$/.test(pathname) || !isMediaViewerMainArticle(post)) {
+        return null;
+      }
+      return post.closest(mediaViewerDialogSelector)?.querySelector('[data-slot="xds-modal-scroller"] [role="group"] > [role="list"]') || null;
     }
     function resolvePostMediaItems(postContainer, fallbackItems) {
       const isViewerMainArticle = isMediaViewerMainArticle(postContainer);
@@ -2089,18 +2107,24 @@ OR OTHER DEALINGS IN THE SOFTWARE.
     function getPostSelectors() {
       return postSelectors;
     }
-    function isMainTweet(container) {
-      const article = container.closest('article[data-testid="tweet"]');
-      if (!article) {
-        return false;
-      }
-      const timeEl = article.querySelector("time");
-      return timeEl !== null;
-    }
     function shouldSkipPost(post) {
-      return !isMainTweet(post);
+      if (post.matches(legacyPostSelector)) {
+        return post.querySelector("time") === null;
+      }
+      const replyActions = post.querySelectorAll(replyActionSelector);
+      return !Array.from(replyActions).some((action) => action.closest("article") === post);
+    }
+    function getPostTimestampLink(post) {
+      const links = post.querySelectorAll(statusTooltipSelector);
+      return Array.from(links).find(
+        (link) => /^\/[^/]+\/status\/\d+(?:\/history)?$/.test(link.pathname) && link.closest("article") === post
+      );
     }
     function getPostId(postContainer) {
+      const timestampLink = typeof postContainer.querySelectorAll === "function" ? getPostTimestampLink(postContainer) : void 0;
+      if (timestampLink) {
+        return timestampLink.pathname.split("/")[3];
+      }
       const timeElements = typeof postContainer.querySelectorAll === "function" ? postContainer.querySelectorAll("time") : [postContainer.querySelector("time")].filter(Boolean);
       for (const timeEl of timeElements) {
         const timeLink = typeof timeEl.closest === "function" ? timeEl.closest('a[href*="/status/"]') : null;
@@ -2289,6 +2313,13 @@ OR OTHER DEALINGS IN THE SOFTWARE.
           parent.parentNode.insertBefore(btn, parent.nextSibling || null);
           return true;
         }
+      }
+      const authorRow = post.querySelector("[data-anchor-to-hovered-child]");
+      if (authorRow) {
+        const timestampLink = getPostTimestampLink(post);
+        const target = timestampLink && authorRow.parentElement?.contains(timestampLink) ? timestampLink.parentElement || authorRow : authorRow;
+        target.appendChild(btn);
+        return true;
       }
       const timeEl = post.querySelector("time");
       if (timeEl) {
@@ -5453,12 +5484,12 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       for (const selector of selectors) {
         const posts = documentRef.querySelectorAll(selector);
         posts.forEach((post) => {
+          if (platform.shouldSkipPost(post)) {
+            return;
+          }
           const existingBtn = post.querySelector(".weibo-img-download-btn");
           if (existingBtn) {
             syncExistingButtonMedia(post, existingBtn);
-            return;
-          }
-          if (platform.shouldSkipPost(post)) {
             return;
           }
           const btn = createDownloadButton(post);

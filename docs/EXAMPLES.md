@@ -1,6 +1,6 @@
 # 示例帖子
 
-长按选择弹窗、媒体解析与缩略图回显的回归实测样本。链接均为 2026-10-25 实测可访问；媒体项数量与缩略图来源按当日接口/DOM 记录，站点改版后需重新核对。
+长按选择弹窗、媒体解析与缩略图回显的回归实测样本。未单独注明日期的样本以 2026-10-25 的访问和媒体解析记录为准。
 
 ## 微博
 
@@ -24,7 +24,8 @@
 | 场景 | 链接 | 实测媒体项 | 缩略图来源 |
 | --- | --- | --- | --- |
 | 视频 | <https://x.com/risenishino/status/2114327272803242143> | 1 个视频 | `video.poster` = `pbs.twimg.com/media/HVeZbISb0AA465P.jpg`；接口 `media_url_https` 同源 |
-| GIF（`animated_gif`） | <https://x.com/despairdvrer/status/2113589865807778210> | 1 个 GIF | `video.poster` = `pbs.twimg.com/tweet_video_thumb/HVT6xe7XIAArWIP.jpg` |
+| GIF（`animated_gif`，2026-12-10 复测） | <https://x.com/desperatekisiel/status/2113589865807778210> | 1 个 GIF | `video.poster` = `pbs.twimg.com/tweet_video_thumb/HVT6xe7XIAArWIP.jpg` |
 | 图片 | <https://x.com/TKWcos/status/2114300648644808715> | 2 张图片 | 列表 DOM `img[src*="pbs.twimg.com/media/"]?format=jpg&name=900x900` |
+| 新版 X 多图详情与预览（2026-12-10） | [推文详情](https://x.com/Leander45690/status/2130606422820089928) · [图片预览](https://x.com/Leander45690/status/2130606422820089928/photo/1) | 2 张图片 | 详情帖内图片、预览左栏轮播的 `img.src` |
 
 X 图片 CDN 用 `name` 参数取尺寸（`thumb` / `small` / `900x900` / `orig`）；视频与 GIF 的封面同样位于 `pbs.twimg.com`，可直接作为弹窗缩略图。

@@ -1113,14 +1113,14 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
         for (const selector of selectors) {
             const posts = documentRef.querySelectorAll(selector);
             posts.forEach((post) => {
+                if (platform.shouldSkipPost(post)) {
+                    return;
+                }
+
                 const existingBtn = post.querySelector<HTMLButtonElement>(".weibo-img-download-btn");
                 if (existingBtn) {
                     // 媒体元素可能晚于首次注入挂载（如 X 详情页渐进加载），周期性校正计数与内容。
                     syncExistingButtonMedia(post, existingBtn);
-                    return;
-                }
-
-                if (platform.shouldSkipPost(post)) {
                     return;
                 }
 
