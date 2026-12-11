@@ -1,4 +1,5 @@
 import { renderFilenameTemplate, DEFAULT_FILENAME_TEMPLATE } from "./utils.ts";
+import type { DownloadNamingContext } from "./utils.ts";
 import { bindMediaDragSelection } from "./media-drag-selection.ts";
 
 /** 媒体条目：与各平台适配器产出的媒体项结构对齐的最小形状。 */
@@ -51,6 +52,7 @@ export interface UiPlatformAdapter {
     getPostSelectors(): string[];
     shouldSkipPost(post: Element): boolean;
     getPostAuthor?(postContainer: Element): string;
+    getPostPublishedAt?(postContainer: Element, postId: string): Date | null;
     isVideoThumbnailImage?(img: HTMLImageElement): boolean;
     getDomMediaItems?(postContainer: Element): MediaItem[] | null;
     selectPreferredMediaItems?<T>(fallbackItems: T[], resolvedMediaItems: T[], apiResolved: boolean): T[];
@@ -68,7 +70,7 @@ export interface UiUtils {
     getOriginalImageUrl(url: string): string | null;
     getFileExtensionFromUrl(url: string, fallback: string): string;
     log(...args: unknown[]): void;
-    downloadMediaItems(mediaItems: MediaItem[] | null, postId: string, context?: { author?: string | null }): Promise<UiDownloadResult>;
+    downloadMediaItems(mediaItems: MediaItem[] | null, postId: string, context?: DownloadNamingContext): Promise<UiDownloadResult>;
 }
 
 /** createUi 的依赖注入入参。 */
@@ -125,7 +127,9 @@ const FILENAME_PLACEHOLDERS: { token: string; desc: string }[] = [
     { token: "{postId}", desc: "帖子ID" },
     { token: "{index}", desc: "序号" },
     { token: "{author}", desc: "作者" },
-    { token: "{source}", desc: "原文件名" }
+    { token: "{source}", desc: "原文件名" },
+    { token: "{date}", desc: "发布日期" },
+    { token: "{time}", desc: "发布时间" }
 ];
 
 /** 设置面板预览用的示例数据：与真实命名形态对齐（X 帖子ID 为 19 位长数字）。 */
@@ -134,13 +138,8 @@ const FILENAME_PREVIEW_SAMPLES: Record<"weibo" | "x", { postId: string; author: 
     x: { postId: "1791782688123456789", author: "handle", source: "GkN9XYZaIAA" }
 };
 
-const FILENAME_KNOWN_TOKENS = FILENAME_PLACEHOLDERS.map((placeholder) => placeholder.token.slice(1, -1));
-
-/** 找出模板中脚本不识别的 {xxx} 占位符（渲染时原样保留，但需提示用户可能拼错）。 */
-function findUnknownFilenameTokens(template: string): string[] {
-    const matches = typeof template === "string" ? template.match(/\{[a-zA-Z]+\}/g) || [] : [];
-    return matches.filter((token) => !FILENAME_KNOWN_TOKENS.includes(token.slice(1, -1)));
-}
+const FILENAME_PREVIEW_TIME = new Date(2026, 11, 10, 9, 5, 3);
+const FILENAME_FORMAT_PRESETS = ["{date:yyyyMMdd}", "{date:yyMMdd}", "{time:HHmmss}", "{time:HHmm}"];
 
 export function createUi({ config, utils, windowRef, documentRef, addStyle }: UiDependencies): UiController {
     const platform = utils.getPlatformAdapter();
@@ -738,12 +737,10 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
 
             const hint = documentRef.createElement("div");
             hint.className = "weibo-img-filename-hint";
-            hint.textContent = "点击或拖动占位符插入输入框；扩展名（.jpg/.gif/.mov 等）由脚本自动添加。";
+            hint.textContent = "点击或拖动标签插入模板。扩展名由脚本自动添加。";
             body.appendChild(hint);
 
-            const chips = documentRef.createElement("div");
-            chips.className = "weibo-img-filename-chips";
-            FILENAME_PLACEHOLDERS.forEach(({ token, desc }) => {
+            const createChip = (token: string, desc: string): HTMLButtonElement => {
                 const chip = documentRef.createElement("button");
                 chip.type = "button";
                 chip.className = "weibo-img-filename-chip";
@@ -764,9 +761,35 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                         event.dataTransfer.effectAllowed = "copy";
                     }
                 });
-                chips.appendChild(chip);
-            });
+                return chip;
+            };
+
+            const chips = documentRef.createElement("div");
+            chips.className = "weibo-img-filename-chips";
+            for (const { token, desc } of FILENAME_PLACEHOLDERS) {
+                chips.appendChild(createChip(token, desc));
+            }
             body.appendChild(chips);
+
+            const formats = documentRef.createElement("details");
+            formats.className = "weibo-img-filename-formats";
+            const summary = documentRef.createElement("summary");
+            summary.textContent = "自定义日期和时间格式";
+            formats.appendChild(summary);
+            const formatHint = documentRef.createElement("div");
+            formatHint.className = "weibo-img-filename-hint";
+            formatHint.textContent = "默认按本地时间显示 yyyy-MM-dd 和 HH-mm-ss。可改写冒号后的格式，年用 yyyy 或 yy，月用 MM，日用 dd，时、分、秒用 HH、mm、ss。";
+            formats.appendChild(formatHint);
+            const presets = documentRef.createElement("div");
+            presets.className = "weibo-img-filename-chips";
+            for (const token of FILENAME_FORMAT_PRESETS) {
+                const example = renderFilenameTemplate(token, {
+                    platform: "weibo", index: 1, publishedAt: FILENAME_PREVIEW_TIME, ...FILENAME_PREVIEW_SAMPLES.weibo
+                });
+                presets.appendChild(createChip(token, example));
+            }
+            formats.appendChild(presets);
+            body.appendChild(formats);
 
             const inputs: Partial<Record<keyof FilenameTemplateSettings, HTMLInputElement>> = {};
             const previews: Partial<Record<keyof FilenameTemplateSettings, HTMLElement>> = {};
@@ -776,16 +799,12 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const updatePreviews = (): void => {
                 (Object.keys(inputs) as (keyof FilenameTemplateSettings)[]).forEach((key) => {
                     const input = inputs[key]!;
-                    const sample = FILENAME_PREVIEW_SAMPLES[key];
-                    previews[key]!.textContent = `示例：${renderFilenameTemplate(input.value, {
-                        platform: key,
-                        index: 1,
-                        ...sample
-                    })}`;
-                    const unknown = findUnknownFilenameTokens(input.value);
-                    warns[key]!.textContent = unknown.length > 0
-                        ? `未识别的占位符：${unknown.join("、")}，将原样保留在文件名中`
-                        : "";
+                    const warnings = new Set<string>();
+                    const example = renderFilenameTemplate(input.value, {
+                        platform: key, index: 1, publishedAt: FILENAME_PREVIEW_TIME, ...FILENAME_PREVIEW_SAMPLES[key]
+                    }, (message) => warnings.add(message));
+                    previews[key]!.textContent = `示例：${example}`;
+                    warns[key]!.textContent = [...warnings].join(" ");
                 });
             };
 
@@ -900,6 +919,10 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             });
 
             const preventScroll = (event: Event): void => {
+                // 小屏展开格式说明后，允许在面板内滚动到两个模板输入框。
+                if (event.target instanceof Node && body.contains(event.target)) {
+                    return;
+                }
                 event.preventDefault();
             };
 
@@ -978,11 +1001,9 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                     renderDownloadButton(btn);
                     refreshPostDownloadState(postId);
                 }
-                // 作者昵称/handle 供自定义文件名模板使用；采集失败留空，命名时压缩空占位段。
-                const author = typeof platform.getPostAuthor === "function"
-                    ? platform.getPostAuthor(postContainer)
-                    : "";
-                const result = await utils.downloadMediaItems(mediaItems, postId, { author });
+                const author = platform.getPostAuthor?.(postContainer) ?? "";
+                const publishedAt = platform.getPostPublishedAt?.(postContainer, postId);
+                const result = await utils.downloadMediaItems(mediaItems, postId, { author, publishedAt });
                 task.status = !result || result.failedCount > 0 || result.successCount === 0
                     ? "failed" : (result.handedOffCount > 0 ? "started" : "completed");
                 scheduleAuthorMissingHint(author);

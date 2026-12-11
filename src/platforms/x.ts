@@ -83,6 +83,7 @@ export type XPlatform = {
     shouldResolveEmptyMediaItems: (postContainer: Element) => boolean;
     getPostId: (postContainer: Element) => string;
     getPostAuthor: (postContainer: Element) => string;
+    getPostPublishedAt: (postContainer: Element, postId: string) => Date | null;
     insertDownloadButton: (options: { post: Element; btn: HTMLElement }) => boolean;
     afterInjectDownloadButtons: () => void;
     initObservers: () => void;
@@ -600,6 +601,28 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         return currentMatch ? currentMatch[1] : getSyntheticPostId(postContainer);
     }
 
+    function getPostPublishedAt(postContainer: Element, postId: string): Date | null {
+        for (const time of postContainer.querySelectorAll<HTMLTimeElement>("time[datetime]")) {
+            // 引用推文的时间可能和主帖同处一个 article，需同时核对链接里的帖子 ID。
+            const link = time.closest<HTMLAnchorElement>('a[href*="/status/"]');
+            if (time.closest("article") !== postContainer || (link && link.pathname.match(/\/status\/(\d+)/)?.[1] !== postId)) {
+                continue;
+            }
+            const published = new Date(time.dateTime);
+            if (Number.isFinite(published.getTime())) {
+                return published;
+            }
+        }
+
+        // 新版 X 部分页面只有相对时间。Snowflake 高 41 位为距 X 纪元的毫秒数，
+        // 排除早期顺序 ID 和本地生成的临时 ID，保留 64 位整数精度。
+        if (!/^[1-9]\d{11,18}$/.test(postId)) {
+            return null;
+        }
+        const id = BigInt(postId);
+        return id < 1n << 63n ? new Date(Number(id >> 22n) + 1288834974657) : null;
+    }
+
     const syntheticPostIds = new WeakMap<Element, string>();
     let syntheticPostIdSeq = 0;
 
@@ -849,6 +872,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         shouldResolveEmptyMediaItems,
         getPostId,
         getPostAuthor,
+        getPostPublishedAt,
         insertDownloadButton,
         afterInjectDownloadButtons() {},
         initObservers() {}

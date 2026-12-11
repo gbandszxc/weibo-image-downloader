@@ -38,6 +38,8 @@ interface MockElement {
     type?: string;
     checked?: boolean;
     innerHTML?: string;
+    textContent?: string;
+    value?: string;
     disabled?: boolean;
     parentNode?: MockElement | null;
     classList: { add(name: string): void; remove(name: string): void; contains(name: string): boolean };
@@ -144,6 +146,27 @@ function harness({
     }
     return { ui, document, addPost, calls, media };
 }
+
+test("filename panel previews custom formats, clears corrected warnings and saves each platform independently", async () => {
+    const { ui, document } = harness();
+    const weibo = "{date:yyyyMMdd}_{index}";
+    const result = ui.showFilenameSettingsModal({ weibo, x: "{date:yy-mm-dd}_{time:HHmm}" });
+    const [, xInput] = document.querySelectorAll(".weibo-img-filename-input");
+    const [weiboPreview, xPreview] = document.querySelectorAll(".weibo-img-filename-preview");
+    const [weiboWarning, xWarning] = document.querySelectorAll(".weibo-img-filename-warn");
+    assert.equal(weiboWarning.textContent, "");
+    assert.match(xWarning.textContent!, /格式无效/);
+    assert.equal(xPreview.textContent, "示例：2026-12-10_0905");
+
+    const x = "{date:yyMMdd}_{time:HHmm}";
+    xInput.value = x;
+    xInput.fire("input");
+    assert.equal(xWarning.textContent, "");
+    assert.equal(xPreview.textContent, "示例：261210_0905");
+    assert.equal(weiboPreview.textContent, "示例：20261210_1");
+    document.querySelectorAll(".weibo-img-select-btn-confirm")[0].fire("click");
+    assert.deepEqual(await result, { weibo, x });
+});
 
 test("click feedback precedes media resolution and prevents same-post duplicates across refresh", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });

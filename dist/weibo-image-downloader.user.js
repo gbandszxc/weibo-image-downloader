@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         微博/X图片批量下载器
 // @namespace    http://tampermonkey.net/
-// @version      1.5.14
+// @version      1.5.15
 // @description  一键下载微博和X帖子中的所有图片为原图，可选开启视频下载
 // @author       gbandszxc
 // @match        https://weibo.com/*
@@ -897,7 +897,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
   });
 
   // src/style.css
-  var style_default = '#weibo-img-toast {\r\n    position: fixed;\r\n    top: 20px;\r\n    left: 50%;\r\n    transform: translateX(-50%);\r\n    background: rgba(0, 0, 0, 0.75);\r\n    color: #fff;\r\n    padding: 10px 20px;\r\n    border-radius: 4px;\r\n    font-size: 14px;\r\n    z-index: 2147483647;\r\n    display: flex;\r\n    align-items: center;\r\n    gap: 10px;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);\r\n}\r\n\r\n#weibo-img-toast .close-btn {\r\n    font-size: 18px;\r\n    cursor: pointer;\r\n    opacity: 0.7;\r\n    line-height: 1;\r\n}\r\n\r\n#weibo-img-toast .close-btn:hover {\r\n    opacity: 1;\r\n}\r\n\r\n.weibo-img-select-overlay {\r\n    position: fixed;\r\n    inset: 0;\r\n    background: rgba(15, 23, 42, 0.24);\r\n    backdrop-filter: blur(10px);\r\n    z-index: 2147483647;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    padding: 16px;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-select-modal {\r\n    width: 100%;\r\n    max-width: 560px;\r\n    /* 高度随内容自适应；超出视口可用高度时才在网格内部滚动 */\r\n    max-height: 80vh;\r\n    max-height: 80dvh;\r\n    background: #ffffff;\r\n    border: 1px solid rgba(255, 130, 0, 0.18);\r\n    border-radius: 10px;\r\n    box-shadow: none;\r\n    display: flex;\r\n    flex-direction: column;\r\n    overflow: hidden;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n}\r\n\r\n.weibo-img-select-header {\r\n    padding: 14px 16px;\r\n    border-bottom: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: space-between;\r\n    gap: 12px;\r\n    /* 高度受限时只压缩网格，头部与底部按钮保持原高 */\r\n    flex: none;\r\n}\r\n\r\n.weibo-img-select-header-title {\r\n    display: flex;\r\n    align-items: baseline;\r\n    gap: 8px;\r\n    min-width: 0;\r\n    font-size: 14px;\r\n    font-weight: 600;\r\n    color: #1f2937;\r\n}\r\n\r\n.weibo-img-select-count {\r\n    font-size: 12px;\r\n    font-weight: 400;\r\n    color: #9ca3af;\r\n    white-space: nowrap;\r\n}\r\n\r\n.weibo-img-select-toggle-btn {\r\n    height: 26px;\r\n    padding: 0 10px;\r\n    border: 1px solid rgba(255, 130, 0, 0.35);\r\n    border-radius: 4px;\r\n    background: #ffffff;\r\n    color: #c2410c;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    text-align: center;\r\n    line-height: 1;\r\n    cursor: pointer;\r\n    box-sizing: border-box;\r\n    white-space: nowrap;\r\n    transition: background-color 0.2s ease;\r\n}\r\n\r\n.weibo-img-select-toggle-btn:hover {\r\n    background: #fff4e8;\r\n}\r\n\r\n/*\r\n * 滚动区容器：网格在其内部滚动，覆盖式滑块绝对定位在右侧。\r\n * 原生滚动条一律隐藏——它会渲染上下箭头与轨道底色方框，且宿主页面的\r\n * ::-webkit-scrollbar 规则还可能覆盖我们声明的样式，无法保证沉浸观感。\r\n */\r\n.weibo-img-select-scroll {\r\n    position: relative;\r\n    flex: 1 1 auto;\r\n    min-height: 0;\r\n    display: flex;\r\n}\r\n\r\n.weibo-img-select-grid {\r\n    padding: 12px;\r\n    /* 内容超出弹窗可用高度时由网格自身滚动，弹窗头部/底部按钮保持固定 */\r\n    flex: 1 1 auto;\r\n    min-width: 0;\r\n    min-height: 0;\r\n    overflow-y: auto;\r\n    overflow-x: hidden;\r\n    overscroll-behavior: contain;\r\n    -webkit-overflow-scrolling: touch;\r\n    /* 单指纵向滚动与双指缩放保持可用，长按选图时由脚本拦截滑动 */\r\n    touch-action: pan-y pinch-zoom;\r\n    display: grid;\r\n    grid-template-columns: repeat(4, minmax(0, 1fr));\r\n    /* 行高由内容（方形缩略图）决定，避免被容器高度摊分压扁 */\r\n    grid-auto-rows: max-content;\r\n    align-content: start;\r\n    gap: 8px;\r\n    /* 隐藏原生滚动条（保留滚动能力），改由自绘滑块呈现 */\r\n    scrollbar-width: none;\r\n    -ms-overflow-style: none;\r\n}\r\n\r\n/*\r\n * 旧版 Chromium/Safari 不支持 scrollbar-width，用伪元素兜底隐藏，\r\n * 确保任何引擎都只剩自绘滑块。\r\n */\r\n.weibo-img-select-grid::-webkit-scrollbar {\r\n    width: 0;\r\n    height: 0;\r\n    display: none;\r\n    background: transparent;\r\n}\r\n\r\n/* 自绘滑块：仅一根 3px 细条，无轨道背景、无箭头、无方框 */\r\n.weibo-img-select-scrollbar {\r\n    position: absolute;\r\n    top: 4px;\r\n    right: 3px;\r\n    bottom: 4px;\r\n    /* 8px 宽整体落在网格 12px 内边距内，不遮挡最右列图片的点击 */\r\n    width: 8px;\r\n    z-index: 4;\r\n    /* 默认不拦截指针，只有滚动条显形时才可拖动 */\r\n    pointer-events: none;\r\n}\r\n\r\n.weibo-img-select-scrollbar-thumb {\r\n    position: absolute;\r\n    top: 0;\r\n    left: 50%;\r\n    width: 3px;\r\n    height: 0;\r\n    border-radius: 999px;\r\n    background: rgba(100, 116, 139, 0.55);\r\n    opacity: 0;\r\n    /* 水平居中由 JS 与位移合并设置，避免两者互相覆盖 */\r\n    transform: translate(-50%, 0);\r\n    transition: opacity 0.18s ease, width 0.12s ease, background-color 0.12s ease;\r\n    will-change: transform, height;\r\n}\r\n\r\n/* 指针在滚动区内、拖动滑块、滚动中或键盘聚焦时显形；其余场景完全隐藏 */\r\n.weibo-img-select-scroll.has-scrollbar:hover .weibo-img-select-scrollbar,\r\n.weibo-img-select-grid:focus-within ~ .weibo-img-select-scrollbar,\r\n.weibo-img-select-scroll.is-scrolling .weibo-img-select-scrollbar,\r\n.weibo-img-select-scroll.is-dragging .weibo-img-select-scrollbar {\r\n    pointer-events: auto;\r\n}\r\n\r\n.weibo-img-select-scroll.has-scrollbar:hover .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-grid:focus-within ~ .weibo-img-select-scrollbar .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-scroll.is-scrolling .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-scroll.is-dragging .weibo-img-select-scrollbar-thumb {\r\n    opacity: 1;\r\n}\r\n\r\n/* 拖动或悬停在滑块上时略微加粗，便于抓取 */\r\n.weibo-img-select-scrollbar-thumb:hover,\r\n.weibo-img-select-scrollbar-thumb:active {\r\n    width: 5px;\r\n    background: rgba(71, 85, 105, 0.72);\r\n}\r\n\r\n.weibo-img-select-item {\r\n    position: relative;\r\n    display: block;\r\n    /* 方形约束放在网格项上：缩略图的 aspect-ratio 不参与网格固有尺寸计算 */\r\n    aspect-ratio: 1 / 1;\r\n    align-self: start;\r\n    border: 1px solid rgba(255, 130, 0, 0.16);\r\n    border-radius: 4px;\r\n    background: #f3f4f6;\r\n    overflow: hidden;\r\n    cursor: pointer;\r\n    -webkit-touch-callout: none;\r\n    -webkit-user-select: none;\r\n    user-select: none;\r\n    box-sizing: border-box;\r\n    transition: border-color 0.15s ease, box-shadow 0.15s ease;\r\n}\r\n\r\n.weibo-img-select-item:hover {\r\n    border-color: rgba(255, 130, 0, 0.45);\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) {\r\n    border-color: #ff8200;\r\n    box-shadow: inset 0 0 0 1px #ff8200;\r\n}\r\n\r\n.weibo-img-select-item:focus-within {\r\n    outline: 2px solid rgba(255, 130, 0, 0.55);\r\n    outline-offset: 2px;\r\n}\r\n\r\n.weibo-img-select-item input {\r\n    position: absolute;\r\n    inset: 0;\r\n    z-index: 3;\r\n    width: 100%;\r\n    height: 100%;\r\n    margin: 0;\r\n    opacity: 0;\r\n    cursor: pointer;\r\n}\r\n\r\n.weibo-img-select-thumb {\r\n    position: relative;\r\n    display: block;\r\n    /* 方形由外层 item 决定，这里只负责填满，避免行高受限时再次压扁 */\r\n    height: 100%;\r\n    overflow: hidden;\r\n}\r\n\r\n.weibo-img-select-thumb img {\r\n    position: relative;\r\n    z-index: 1;\r\n    display: block;\r\n    width: 100%;\r\n    height: 100%;\r\n    object-fit: cover;\r\n}\r\n\r\n.weibo-img-select-placeholder {\r\n    position: absolute;\r\n    inset: 0;\r\n    z-index: 0;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    background: #f3f4f6;\r\n    color: #9ca3af;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    user-select: none;\r\n}\r\n\r\n.weibo-img-select-kind {\r\n    position: absolute;\r\n    right: 6px;\r\n    bottom: 6px;\r\n    z-index: 2;\r\n    padding: 0 5px;\r\n    border-radius: 3px;\r\n    background: rgba(0, 0, 0, 0.62);\r\n    color: #ffffff;\r\n    font-size: 10px;\r\n    font-weight: 600;\r\n    line-height: 16px;\r\n    pointer-events: none;\r\n}\r\n\r\n.weibo-img-select-check {\r\n    position: absolute;\r\n    top: 5px;\r\n    right: 5px;\r\n    z-index: 2;\r\n    width: 16px;\r\n    height: 16px;\r\n    display: grid;\r\n    place-items: center;\r\n    border: 1.5px solid rgba(255, 255, 255, 0.9);\r\n    border-radius: 50%;\r\n    background: rgba(0, 0, 0, 0.28);\r\n    box-sizing: border-box;\r\n    pointer-events: none;\r\n    transition: background-color 0.15s ease, border-color 0.15s ease;\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) .weibo-img-select-check {\r\n    background: #ff8200;\r\n    border-color: #ff8200;\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) .weibo-img-select-check::before {\r\n    content: "";\r\n    width: 10px;\r\n    height: 7px;\r\n    background: #ffffff;\r\n    clip-path: polygon(0 50%, 12% 34%, 36% 68%, 88% 0, 100% 17%, 36% 100%);\r\n    /* 略微上提，平衡对钩集中在下半部的笔画。 */\r\n    transform: translateY(-0.25px);\r\n}\r\n\r\n.weibo-img-select-actions {\r\n    padding: 12px 16px;\r\n    border-top: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    justify-content: flex-end;\r\n    gap: 8px;\r\n    flex: none;\r\n}\r\n\r\n.weibo-img-select-btn {\r\n    min-width: 84px;\r\n    height: 28px;\r\n    padding: 0 14px;\r\n    border-radius: 4px;\r\n    border: 1px solid transparent;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    cursor: pointer;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    text-align: center;\r\n    line-height: 1;\r\n    box-sizing: border-box;\r\n    transition: background-color 0.2s ease;\r\n}\r\n\r\n.weibo-img-select-modal button {\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    vertical-align: middle;\r\n}\r\n\r\n.weibo-img-select-btn:disabled {\r\n    cursor: not-allowed;\r\n    opacity: 0.5;\r\n}\r\n\r\n.weibo-img-select-btn-cancel {\r\n    background: #fff;\r\n    border-color: rgba(148, 163, 184, 0.45);\r\n    color: #475569;\r\n}\r\n\r\n.weibo-img-select-btn-cancel:hover:not(:disabled) {\r\n    background: #f8fafc;\r\n}\r\n\r\n.weibo-img-select-btn-confirm {\r\n    background: #ff8200;\r\n    color: #fff;\r\n    box-shadow: none;\r\n}\r\n\r\n.weibo-img-select-btn-confirm:hover:not(:disabled) {\r\n    background: #ff6a00;\r\n}\r\n\r\n/* 文件命名设置面板：复用选择弹窗的遮罩与按钮体系 */\r\n.weibo-img-filename-modal {\r\n    width: 100%;\r\n    max-width: 480px;\r\n    max-height: 80vh;\r\n    background: #ffffff;\r\n    border: 1px solid rgba(255, 130, 0, 0.18);\r\n    border-radius: 10px;\r\n    box-shadow: none;\r\n    display: flex;\r\n    flex-direction: column;\r\n    overflow: hidden;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n}\r\n\r\n.weibo-img-filename-modal button {\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    vertical-align: middle;\r\n}\r\n\r\n.weibo-img-filename-header {\r\n    padding: 14px 16px;\r\n    border-bottom: 1px solid rgba(255, 130, 0, 0.12);\r\n}\r\n\r\n.weibo-img-filename-title {\r\n    font-size: 14px;\r\n    font-weight: 600;\r\n    color: #1f2937;\r\n}\r\n\r\n.weibo-img-filename-body {\r\n    padding: 12px 16px 4px;\r\n    overflow: auto;\r\n    overscroll-behavior: contain;\r\n}\r\n\r\n.weibo-img-filename-hint {\r\n    margin-bottom: 10px;\r\n    font-size: 12px;\r\n    line-height: 1.5;\r\n    color: #6b7280;\r\n}\r\n\r\n.weibo-img-filename-chips {\r\n    display: flex;\r\n    flex-wrap: wrap;\r\n    gap: 6px;\r\n    margin-bottom: 12px;\r\n}\r\n\r\n.weibo-img-filename-chip {\r\n    display: inline-flex;\r\n    align-items: center;\r\n    gap: 4px;\r\n    height: 24px;\r\n    padding: 0 8px;\r\n    border: 1px solid rgba(255, 130, 0, 0.35);\r\n    border-radius: 12px;\r\n    background: #fff;\r\n    cursor: pointer;\r\n    user-select: none;\r\n    -webkit-user-drag: element;\r\n    transition: background-color 0.15s ease, border-color 0.15s ease;\r\n}\r\n\r\n.weibo-img-filename-chip:hover {\r\n    background: #fff4e8;\r\n    border-color: rgba(255, 130, 0, 0.6);\r\n}\r\n\r\n.weibo-img-filename-chip:active {\r\n    cursor: grabbing;\r\n}\r\n\r\n.weibo-img-filename-chip code {\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 11px;\r\n    font-weight: 600;\r\n    color: #c2410c;\r\n}\r\n\r\n.weibo-img-filename-chip span {\r\n    font-size: 11px;\r\n    color: #9ca3af;\r\n}\r\n\r\n.weibo-img-filename-field {\r\n    margin-bottom: 12px;\r\n}\r\n\r\n.weibo-img-filename-label {\r\n    display: block;\r\n    margin-bottom: 6px;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    color: #374151;\r\n}\r\n\r\n.weibo-img-filename-input {\r\n    width: 100%;\r\n    height: 30px;\r\n    padding: 0 8px;\r\n    border: 1px solid rgba(255, 130, 0, 0.3);\r\n    border-radius: 4px;\r\n    background: #fff;\r\n    color: #1f2937;\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 12px;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-filename-input:focus {\r\n    outline: 2px solid rgba(255, 130, 0, 0.45);\r\n    outline-offset: 1px;\r\n    border-color: rgba(255, 130, 0, 0.6);\r\n}\r\n\r\n.weibo-img-filename-preview {\r\n    margin-top: 6px;\r\n    padding: 5px 8px;\r\n    border-radius: 4px;\r\n    background: #f9fafb;\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 11px;\r\n    color: #6b7280;\r\n    word-break: break-all;\r\n    user-select: text;\r\n}\r\n\r\n.weibo-img-filename-warn {\r\n    margin-top: 4px;\r\n    font-size: 11px;\r\n    line-height: 1.4;\r\n    color: #a92d20;\r\n    min-height: 0;\r\n}\r\n\r\n.weibo-img-filename-warn:empty {\r\n    display: none;\r\n}\r\n\r\n.weibo-img-filename-actions {\r\n    padding: 12px 16px;\r\n    border-top: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: flex-end;\r\n    gap: 8px;\r\n}\r\n\r\n.weibo-img-filename-reset {\r\n    margin-right: auto;\r\n}\r\n\r\n.weibo-img-download-btn {\r\n    appearance: none;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    width: auto !important;\r\n    height: 20px;\r\n    border: 1px solid transparent;\r\n    padding: 0 6px !important;\r\n    margin-left: 8px;\r\n    background: #ff8200;\r\n    color: white;\r\n    border-radius: 3px;\r\n    font-size: 11px;\r\n    font-family: inherit;\r\n    font-weight: bold;\r\n    line-height: 1;\r\n    flex-shrink: 0;\r\n    overflow: hidden;\r\n    cursor: pointer;\r\n    vertical-align: middle;\r\n    white-space: nowrap;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-download-btn[data-download-state="idle"]:hover {\r\n    background: #ff6a00;\r\n}\r\n\r\n.weibo-img-download-btn:focus-visible {\r\n    outline: 2px solid #9a4300;\r\n    outline-offset: 2px;\r\n}\r\n\r\n.weibo-img-download-btn:disabled {\r\n    cursor: progress;\r\n    opacity: 1;\r\n}\r\n\r\n.weibo-img-download-btn[data-download-state="failed"] {\r\n    background: #fff0eb;\r\n    color: #a92d20;\r\n    border-color: #dc9b90;\r\n}\r\n';
+  var style_default = '#weibo-img-toast {\r\n    position: fixed;\r\n    top: 20px;\r\n    left: 50%;\r\n    transform: translateX(-50%);\r\n    background: rgba(0, 0, 0, 0.75);\r\n    color: #fff;\r\n    padding: 10px 20px;\r\n    border-radius: 4px;\r\n    font-size: 14px;\r\n    z-index: 2147483647;\r\n    display: flex;\r\n    align-items: center;\r\n    gap: 10px;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);\r\n}\r\n\r\n#weibo-img-toast .close-btn {\r\n    font-size: 18px;\r\n    cursor: pointer;\r\n    opacity: 0.7;\r\n    line-height: 1;\r\n}\r\n\r\n#weibo-img-toast .close-btn:hover {\r\n    opacity: 1;\r\n}\r\n\r\n.weibo-img-select-overlay {\r\n    position: fixed;\r\n    inset: 0;\r\n    background: rgba(15, 23, 42, 0.24);\r\n    backdrop-filter: blur(10px);\r\n    z-index: 2147483647;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    padding: 16px;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-select-modal {\r\n    width: 100%;\r\n    max-width: 560px;\r\n    /* 高度随内容自适应；超出视口可用高度时才在网格内部滚动 */\r\n    max-height: 80vh;\r\n    max-height: 80dvh;\r\n    background: #ffffff;\r\n    border: 1px solid rgba(255, 130, 0, 0.18);\r\n    border-radius: 10px;\r\n    box-shadow: none;\r\n    display: flex;\r\n    flex-direction: column;\r\n    overflow: hidden;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n}\r\n\r\n.weibo-img-select-header {\r\n    padding: 14px 16px;\r\n    border-bottom: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: space-between;\r\n    gap: 12px;\r\n    /* 高度受限时只压缩网格，头部与底部按钮保持原高 */\r\n    flex: none;\r\n}\r\n\r\n.weibo-img-select-header-title {\r\n    display: flex;\r\n    align-items: baseline;\r\n    gap: 8px;\r\n    min-width: 0;\r\n    font-size: 14px;\r\n    font-weight: 600;\r\n    color: #1f2937;\r\n}\r\n\r\n.weibo-img-select-count {\r\n    font-size: 12px;\r\n    font-weight: 400;\r\n    color: #9ca3af;\r\n    white-space: nowrap;\r\n}\r\n\r\n.weibo-img-select-toggle-btn {\r\n    height: 26px;\r\n    padding: 0 10px;\r\n    border: 1px solid rgba(255, 130, 0, 0.35);\r\n    border-radius: 4px;\r\n    background: #ffffff;\r\n    color: #c2410c;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    text-align: center;\r\n    line-height: 1;\r\n    cursor: pointer;\r\n    box-sizing: border-box;\r\n    white-space: nowrap;\r\n    transition: background-color 0.2s ease;\r\n}\r\n\r\n.weibo-img-select-toggle-btn:hover {\r\n    background: #fff4e8;\r\n}\r\n\r\n/*\r\n * 滚动区容器：网格在其内部滚动，覆盖式滑块绝对定位在右侧。\r\n * 原生滚动条一律隐藏——它会渲染上下箭头与轨道底色方框，且宿主页面的\r\n * ::-webkit-scrollbar 规则还可能覆盖我们声明的样式，无法保证沉浸观感。\r\n */\r\n.weibo-img-select-scroll {\r\n    position: relative;\r\n    flex: 1 1 auto;\r\n    min-height: 0;\r\n    display: flex;\r\n}\r\n\r\n.weibo-img-select-grid {\r\n    padding: 12px;\r\n    /* 内容超出弹窗可用高度时由网格自身滚动，弹窗头部/底部按钮保持固定 */\r\n    flex: 1 1 auto;\r\n    min-width: 0;\r\n    min-height: 0;\r\n    overflow-y: auto;\r\n    overflow-x: hidden;\r\n    overscroll-behavior: contain;\r\n    -webkit-overflow-scrolling: touch;\r\n    /* 单指纵向滚动与双指缩放保持可用，长按选图时由脚本拦截滑动 */\r\n    touch-action: pan-y pinch-zoom;\r\n    display: grid;\r\n    grid-template-columns: repeat(4, minmax(0, 1fr));\r\n    /* 行高由内容（方形缩略图）决定，避免被容器高度摊分压扁 */\r\n    grid-auto-rows: max-content;\r\n    align-content: start;\r\n    gap: 8px;\r\n    /* 隐藏原生滚动条（保留滚动能力），改由自绘滑块呈现 */\r\n    scrollbar-width: none;\r\n    -ms-overflow-style: none;\r\n}\r\n\r\n/*\r\n * 旧版 Chromium/Safari 不支持 scrollbar-width，用伪元素兜底隐藏，\r\n * 确保任何引擎都只剩自绘滑块。\r\n */\r\n.weibo-img-select-grid::-webkit-scrollbar {\r\n    width: 0;\r\n    height: 0;\r\n    display: none;\r\n    background: transparent;\r\n}\r\n\r\n/* 自绘滑块：仅一根 3px 细条，无轨道背景、无箭头、无方框 */\r\n.weibo-img-select-scrollbar {\r\n    position: absolute;\r\n    top: 4px;\r\n    right: 3px;\r\n    bottom: 4px;\r\n    /* 8px 宽整体落在网格 12px 内边距内，不遮挡最右列图片的点击 */\r\n    width: 8px;\r\n    z-index: 4;\r\n    /* 默认不拦截指针，只有滚动条显形时才可拖动 */\r\n    pointer-events: none;\r\n}\r\n\r\n.weibo-img-select-scrollbar-thumb {\r\n    position: absolute;\r\n    top: 0;\r\n    left: 50%;\r\n    width: 3px;\r\n    height: 0;\r\n    border-radius: 999px;\r\n    background: rgba(100, 116, 139, 0.55);\r\n    opacity: 0;\r\n    /* 水平居中由 JS 与位移合并设置，避免两者互相覆盖 */\r\n    transform: translate(-50%, 0);\r\n    transition: opacity 0.18s ease, width 0.12s ease, background-color 0.12s ease;\r\n    will-change: transform, height;\r\n}\r\n\r\n/* 指针在滚动区内、拖动滑块、滚动中或键盘聚焦时显形；其余场景完全隐藏 */\r\n.weibo-img-select-scroll.has-scrollbar:hover .weibo-img-select-scrollbar,\r\n.weibo-img-select-grid:focus-within ~ .weibo-img-select-scrollbar,\r\n.weibo-img-select-scroll.is-scrolling .weibo-img-select-scrollbar,\r\n.weibo-img-select-scroll.is-dragging .weibo-img-select-scrollbar {\r\n    pointer-events: auto;\r\n}\r\n\r\n.weibo-img-select-scroll.has-scrollbar:hover .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-grid:focus-within ~ .weibo-img-select-scrollbar .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-scroll.is-scrolling .weibo-img-select-scrollbar-thumb,\r\n.weibo-img-select-scroll.is-dragging .weibo-img-select-scrollbar-thumb {\r\n    opacity: 1;\r\n}\r\n\r\n/* 拖动或悬停在滑块上时略微加粗，便于抓取 */\r\n.weibo-img-select-scrollbar-thumb:hover,\r\n.weibo-img-select-scrollbar-thumb:active {\r\n    width: 5px;\r\n    background: rgba(71, 85, 105, 0.72);\r\n}\r\n\r\n.weibo-img-select-item {\r\n    position: relative;\r\n    display: block;\r\n    /* 方形约束放在网格项上：缩略图的 aspect-ratio 不参与网格固有尺寸计算 */\r\n    aspect-ratio: 1 / 1;\r\n    align-self: start;\r\n    border: 1px solid rgba(255, 130, 0, 0.16);\r\n    border-radius: 4px;\r\n    background: #f3f4f6;\r\n    overflow: hidden;\r\n    cursor: pointer;\r\n    -webkit-touch-callout: none;\r\n    -webkit-user-select: none;\r\n    user-select: none;\r\n    box-sizing: border-box;\r\n    transition: border-color 0.15s ease, box-shadow 0.15s ease;\r\n}\r\n\r\n.weibo-img-select-item:hover {\r\n    border-color: rgba(255, 130, 0, 0.45);\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) {\r\n    border-color: #ff8200;\r\n    box-shadow: inset 0 0 0 1px #ff8200;\r\n}\r\n\r\n.weibo-img-select-item:focus-within {\r\n    outline: 2px solid rgba(255, 130, 0, 0.55);\r\n    outline-offset: 2px;\r\n}\r\n\r\n.weibo-img-select-item input {\r\n    position: absolute;\r\n    inset: 0;\r\n    z-index: 3;\r\n    width: 100%;\r\n    height: 100%;\r\n    margin: 0;\r\n    opacity: 0;\r\n    cursor: pointer;\r\n}\r\n\r\n.weibo-img-select-thumb {\r\n    position: relative;\r\n    display: block;\r\n    /* 方形由外层 item 决定，这里只负责填满，避免行高受限时再次压扁 */\r\n    height: 100%;\r\n    overflow: hidden;\r\n}\r\n\r\n.weibo-img-select-thumb img {\r\n    position: relative;\r\n    z-index: 1;\r\n    display: block;\r\n    width: 100%;\r\n    height: 100%;\r\n    object-fit: cover;\r\n}\r\n\r\n.weibo-img-select-placeholder {\r\n    position: absolute;\r\n    inset: 0;\r\n    z-index: 0;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    background: #f3f4f6;\r\n    color: #9ca3af;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    user-select: none;\r\n}\r\n\r\n.weibo-img-select-kind {\r\n    position: absolute;\r\n    right: 6px;\r\n    bottom: 6px;\r\n    z-index: 2;\r\n    padding: 0 5px;\r\n    border-radius: 3px;\r\n    background: rgba(0, 0, 0, 0.62);\r\n    color: #ffffff;\r\n    font-size: 10px;\r\n    font-weight: 600;\r\n    line-height: 16px;\r\n    pointer-events: none;\r\n}\r\n\r\n.weibo-img-select-check {\r\n    position: absolute;\r\n    top: 5px;\r\n    right: 5px;\r\n    z-index: 2;\r\n    width: 16px;\r\n    height: 16px;\r\n    display: grid;\r\n    place-items: center;\r\n    border: 1.5px solid rgba(255, 255, 255, 0.9);\r\n    border-radius: 50%;\r\n    background: rgba(0, 0, 0, 0.28);\r\n    box-sizing: border-box;\r\n    pointer-events: none;\r\n    transition: background-color 0.15s ease, border-color 0.15s ease;\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) .weibo-img-select-check {\r\n    background: #ff8200;\r\n    border-color: #ff8200;\r\n}\r\n\r\n.weibo-img-select-item:has(input:checked) .weibo-img-select-check::before {\r\n    content: "";\r\n    width: 10px;\r\n    height: 7px;\r\n    background: #ffffff;\r\n    clip-path: polygon(0 50%, 12% 34%, 36% 68%, 88% 0, 100% 17%, 36% 100%);\r\n    /* 略微上提，平衡对钩集中在下半部的笔画。 */\r\n    transform: translateY(-0.25px);\r\n}\r\n\r\n.weibo-img-select-actions {\r\n    padding: 12px 16px;\r\n    border-top: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    justify-content: flex-end;\r\n    gap: 8px;\r\n    flex: none;\r\n}\r\n\r\n.weibo-img-select-btn {\r\n    min-width: 84px;\r\n    height: 28px;\r\n    padding: 0 14px;\r\n    border-radius: 4px;\r\n    border: 1px solid transparent;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    cursor: pointer;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    text-align: center;\r\n    line-height: 1;\r\n    box-sizing: border-box;\r\n    transition: background-color 0.2s ease;\r\n}\r\n\r\n.weibo-img-select-modal button {\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    vertical-align: middle;\r\n}\r\n\r\n.weibo-img-select-btn:disabled {\r\n    cursor: not-allowed;\r\n    opacity: 0.5;\r\n}\r\n\r\n.weibo-img-select-btn-cancel {\r\n    background: #fff;\r\n    border-color: rgba(148, 163, 184, 0.45);\r\n    color: #475569;\r\n}\r\n\r\n.weibo-img-select-btn-cancel:hover:not(:disabled) {\r\n    background: #f8fafc;\r\n}\r\n\r\n.weibo-img-select-btn-confirm {\r\n    background: #ff8200;\r\n    color: #fff;\r\n    box-shadow: none;\r\n}\r\n\r\n.weibo-img-select-btn-confirm:hover:not(:disabled) {\r\n    background: #ff6a00;\r\n}\r\n\r\n/* 文件命名设置面板：复用选择弹窗的遮罩与按钮体系 */\r\n.weibo-img-filename-modal {\r\n    width: 100%;\r\n    max-width: 480px;\r\n    max-height: 80vh;\r\n    max-height: 80dvh;\r\n    background: #ffffff;\r\n    border: 1px solid rgba(255, 130, 0, 0.18);\r\n    border-radius: 10px;\r\n    box-shadow: none;\r\n    display: flex;\r\n    flex-direction: column;\r\n    overflow: hidden;\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n}\r\n\r\n.weibo-img-filename-modal button {\r\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\r\n    vertical-align: middle;\r\n}\r\n\r\n.weibo-img-filename-header {\r\n    padding: 14px 16px;\r\n    border-bottom: 1px solid rgba(255, 130, 0, 0.12);\r\n}\r\n\r\n.weibo-img-filename-title {\r\n    font-size: 14px;\r\n    font-weight: 600;\r\n    color: #1f2937;\r\n}\r\n\r\n.weibo-img-filename-body {\r\n    padding: 12px 16px 4px;\r\n    overflow: auto;\r\n    overscroll-behavior: contain;\r\n}\r\n\r\n.weibo-img-filename-formats {\r\n    margin-bottom: 12px;\r\n    font-size: 12px;\r\n    line-height: 1.5;\r\n    color: #9a3412;\r\n}\r\n\r\n.weibo-img-filename-formats summary {\r\n    display: list-item;\r\n    cursor: pointer;\r\n    width: fit-content;\r\n    font-weight: 600;\r\n}\r\n\r\n.weibo-img-filename-formats[open] summary {\r\n    margin-bottom: 6px;\r\n}\r\n\r\n.weibo-img-filename-formats .weibo-img-filename-chips {\r\n    display: grid;\r\n    grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));\r\n}\r\n\r\n.weibo-img-filename-formats .weibo-img-filename-chip {\r\n    justify-content: space-between;\r\n}\r\n\r\n.weibo-img-filename-formats .weibo-img-filename-chip span {\r\n    color: #4b5563;\r\n    font-variant-numeric: tabular-nums;\r\n}\r\n\r\n.weibo-img-filename-hint {\r\n    margin-bottom: 10px;\r\n    font-size: 12px;\r\n    line-height: 1.5;\r\n    color: #6b7280;\r\n}\r\n\r\n.weibo-img-filename-chips {\r\n    display: flex;\r\n    flex-wrap: wrap;\r\n    gap: 6px;\r\n    margin-bottom: 12px;\r\n}\r\n\r\n.weibo-img-filename-chip {\r\n    display: inline-flex;\r\n    align-items: center;\r\n    gap: 4px;\r\n    height: 24px;\r\n    padding: 0 8px;\r\n    border: 1px solid rgba(255, 130, 0, 0.35);\r\n    border-radius: 12px;\r\n    background: #fff;\r\n    cursor: pointer;\r\n    user-select: none;\r\n    -webkit-user-drag: element;\r\n    transition: background-color 0.15s ease, border-color 0.15s ease;\r\n}\r\n\r\n.weibo-img-filename-chip:hover {\r\n    background: #fff4e8;\r\n    border-color: rgba(255, 130, 0, 0.6);\r\n}\r\n\r\n.weibo-img-filename-chip:active {\r\n    cursor: grabbing;\r\n}\r\n\r\n.weibo-img-filename-chip code {\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 11px;\r\n    font-weight: 600;\r\n    color: #c2410c;\r\n}\r\n\r\n.weibo-img-filename-chip span {\r\n    font-size: 11px;\r\n    color: #9ca3af;\r\n}\r\n\r\n.weibo-img-filename-field {\r\n    margin-bottom: 12px;\r\n}\r\n\r\n.weibo-img-filename-label {\r\n    display: block;\r\n    margin-bottom: 6px;\r\n    font-size: 12px;\r\n    font-weight: 600;\r\n    color: #374151;\r\n}\r\n\r\n.weibo-img-filename-input {\r\n    width: 100%;\r\n    height: 30px;\r\n    padding: 0 8px;\r\n    border: 1px solid rgba(255, 130, 0, 0.3);\r\n    border-radius: 4px;\r\n    background: #fff;\r\n    color: #1f2937;\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 12px;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-filename-input:focus {\r\n    outline: 2px solid rgba(255, 130, 0, 0.45);\r\n    outline-offset: 1px;\r\n    border-color: rgba(255, 130, 0, 0.6);\r\n}\r\n\r\n.weibo-img-filename-preview {\r\n    margin-top: 6px;\r\n    padding: 5px 8px;\r\n    border-radius: 4px;\r\n    background: #f9fafb;\r\n    font-family: Consolas, Menlo, monospace;\r\n    font-size: 11px;\r\n    color: #6b7280;\r\n    word-break: break-all;\r\n    user-select: text;\r\n}\r\n\r\n.weibo-img-filename-warn {\r\n    margin-top: 4px;\r\n    font-size: 11px;\r\n    line-height: 1.4;\r\n    color: #a92d20;\r\n    overflow-wrap: anywhere;\r\n    min-height: 0;\r\n}\r\n\r\n.weibo-img-filename-warn:empty {\r\n    display: none;\r\n}\r\n\r\n.weibo-img-filename-actions {\r\n    padding: 12px 16px;\r\n    border-top: 1px solid rgba(255, 130, 0, 0.12);\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: flex-end;\r\n    gap: 8px;\r\n}\r\n\r\n.weibo-img-filename-reset {\r\n    margin-right: auto;\r\n}\r\n\r\n.weibo-img-download-btn {\r\n    appearance: none;\r\n    display: inline-flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    width: auto !important;\r\n    height: 20px;\r\n    border: 1px solid transparent;\r\n    padding: 0 6px !important;\r\n    margin-left: 8px;\r\n    background: #ff8200;\r\n    color: white;\r\n    border-radius: 3px;\r\n    font-size: 11px;\r\n    font-family: inherit;\r\n    font-weight: bold;\r\n    line-height: 1;\r\n    flex-shrink: 0;\r\n    overflow: hidden;\r\n    cursor: pointer;\r\n    vertical-align: middle;\r\n    white-space: nowrap;\r\n    box-sizing: border-box;\r\n}\r\n\r\n.weibo-img-download-btn[data-download-state="idle"]:hover {\r\n    background: #ff6a00;\r\n}\r\n\r\n.weibo-img-download-btn:focus-visible {\r\n    outline: 2px solid #9a4300;\r\n    outline-offset: 2px;\r\n}\r\n\r\n.weibo-img-download-btn:disabled {\r\n    cursor: progress;\r\n    opacity: 1;\r\n}\r\n\r\n.weibo-img-download-btn[data-download-state="failed"] {\r\n    background: #fff0eb;\r\n    color: #a92d20;\r\n    border-color: #dc9b90;\r\n}\r\n';
 
   // src/config.ts
   var DEFAULT_FILENAME_TEMPLATE = "{platform}_{postId}_{index}";
@@ -1442,6 +1442,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       }
       return null;
     }
+    const postTimes = /* @__PURE__ */ new WeakMap();
     async function resolvePostMediaItems(postContainer, fallbackItems) {
       if (isMobileWeiboPage()) {
         const status = getVueStatusItem(postContainer);
@@ -1456,7 +1457,11 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         return fallbackItems;
       }
       try {
-        const mediaItems = await getWeiboMediaItemsById(statusId);
+        const status = await fetchWeiboStatus(statusId);
+        if (status?.created_at) {
+          postTimes.set(postContainer, { postId: statusId, createdAt: status.created_at });
+        }
+        const mediaItems = getWeiboMediaItemsFromStatus(status);
         return selectPreferredMediaItems(fallbackItems, mediaItems, true);
       } catch (error) {
         log("微博接口解析失败，回退DOM:", error.message);
@@ -1497,6 +1502,27 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         }
       }
       return getStatusLookupId(postContainer) || getSyntheticPostId(postContainer);
+    }
+    function getPostPublishedAt(postContainer, postId) {
+      const cached = postTimes.get(postContainer);
+      const createdAt = isMobileWeiboPage() ? getVueStatusItem(postContainer)?.created_at : cached?.postId === postId ? cached.createdAt : null;
+      if (createdAt) {
+        const published = new Date(createdAt);
+        if (Number.isFinite(published.getTime())) {
+          return published;
+        }
+      }
+      const selector = isSearchPage() ? ".from a[title]" : "header a[title]";
+      for (const link of postContainer.querySelectorAll(selector)) {
+        const match = link.title.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)$/);
+        if (match) {
+          const published = /* @__PURE__ */ new Date(`${match[1]}T${match[2]}+08:00`);
+          if (Number.isFinite(published.getTime())) {
+            return published;
+          }
+        }
+      }
+      return null;
     }
     function readTextExcludingDownloadButton(el) {
       if (!el) {
@@ -1740,6 +1766,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       shouldResolveEmptyMediaItems,
       getPostId,
       getPostAuthor,
+      getPostPublishedAt,
       insertDownloadButton,
       getPostUrl,
       injectGotoOriginalMenuItem,
@@ -2154,6 +2181,23 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       const currentMatch = currentPath.match(/\/status\/(\d+)/);
       return currentMatch ? currentMatch[1] : getSyntheticPostId(postContainer);
     }
+    function getPostPublishedAt(postContainer, postId) {
+      for (const time of postContainer.querySelectorAll("time[datetime]")) {
+        const link = time.closest('a[href*="/status/"]');
+        if (time.closest("article") !== postContainer || link && link.pathname.match(/\/status\/(\d+)/)?.[1] !== postId) {
+          continue;
+        }
+        const published = new Date(time.dateTime);
+        if (Number.isFinite(published.getTime())) {
+          return published;
+        }
+      }
+      if (!/^[1-9]\d{11,18}$/.test(postId)) {
+        return null;
+      }
+      const id = BigInt(postId);
+      return id < 1n << 63n ? new Date(Number(id >> 22n) + 1288834974657) : null;
+    }
     const syntheticPostIds = /* @__PURE__ */ new WeakMap();
     let syntheticPostIdSeq = 0;
     function getSyntheticPostId(postContainer) {
@@ -2365,6 +2409,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
       shouldResolveEmptyMediaItems,
       getPostId,
       getPostAuthor,
+      getPostPublishedAt,
       insertDownloadButton,
       afterInjectDownloadButtons() {
       },
@@ -4067,9 +4112,54 @@ OR OTHER DEALINGS IN THE SOFTWARE.
     }
     return sanitized;
   }
-  function renderFilenameTemplate(template, vars) {
+  var DEFAULT_PUBLICATION_FORMATS = { date: "yyyy-MM-dd", time: "HH-mm-ss" };
+  var FORMAT_FIELD = /([a-zA-Z])\1*/g;
+  function formatPublicationTime(published, kind, format, onWarning) {
+    if (!published || !Number.isFinite(published.getTime())) {
+      return "";
+    }
+    const fields = kind === "date" ? {
+      yyyy: published.getFullYear(),
+      yy: published.getFullYear() % 100,
+      MM: published.getMonth() + 1,
+      M: published.getMonth() + 1,
+      dd: published.getDate(),
+      d: published.getDate()
+    } : {
+      HH: published.getHours(),
+      H: published.getHours(),
+      mm: published.getMinutes(),
+      m: published.getMinutes(),
+      ss: published.getSeconds(),
+      s: published.getSeconds()
+    };
+    const fallback = DEFAULT_PUBLICATION_FORMATS[kind];
+    let pattern = format ?? fallback;
+    if (!pattern.match(FORMAT_FIELD)?.every((field) => field in fields)) {
+      onWarning?.(`{${kind}:${pattern}} 格式无效，将使用 ${fallback}。请检查大小写。`);
+      pattern = fallback;
+    }
+    return pattern.replace(FORMAT_FIELD, (field) => String(fields[field]).padStart(field.length, "0"));
+  }
+  function renderFilenameTemplate(template, vars, onWarning) {
     const baseTemplate = typeof template === "string" && template.trim() ? template.trim() : DEFAULT_FILENAME_TEMPLATE;
-    let name = baseTemplate.replace(/\{platform\}/g, sanitizeFilenameValue(vars.platform)).replace(/\{postId\}/g, sanitizeFilenameValue(vars.postId)).replace(/\{index\}/g, String(Math.max(1, Math.floor(vars.index) || 1))).replace(/\{author\}/g, sanitizeFilenameValue(vars.author)).replace(/\{source\}/g, sanitizeFilenameValue(vars.source));
+    const values = {
+      "{platform}": sanitizeFilenameValue(vars.platform),
+      "{postId}": sanitizeFilenameValue(vars.postId),
+      "{index}": String(Math.max(1, Math.floor(vars.index) || 1)),
+      "{author}": sanitizeFilenameValue(vars.author),
+      "{source}": sanitizeFilenameValue(vars.source)
+    };
+    let name = baseTemplate.replace(/\{([a-zA-Z]+)(?::([^{}]*))?\}/g, (token, key, format) => {
+      if (key === "date" || key === "time") {
+        return formatPublicationTime(vars.publishedAt, key, format, onWarning);
+      }
+      if (!(token in values)) {
+        onWarning?.(`未识别的占位符 ${token}，将保留在文件名中。`);
+        return token;
+      }
+      return values[token];
+    });
     name = sanitizeFilename(name).replace(/_{2,}/g, "_").replace(/^_+|_+$/g, "");
     if (!name) {
       name = sanitizeFilename(`${vars.platform}_${vars.postId}_${vars.index}`).replace(/_{2,}/g, "_").replace(/^_+|_+$/g, "");
@@ -4154,6 +4244,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
           postId: normalizedPostId,
           index: index + 1,
           author: context?.author,
+          publishedAt: context?.publishedAt,
           source: getFileBasenameFromUrl(item.imageUrl || item.videoUrl || "", "")
         });
         const isWeiboLivePhoto = platform2 === "weibo" && item.kind === "livephoto" && !!item.videoUrl;
@@ -4703,17 +4794,16 @@ OR OTHER DEALINGS IN THE SOFTWARE.
     { token: "{postId}", desc: "帖子ID" },
     { token: "{index}", desc: "序号" },
     { token: "{author}", desc: "作者" },
-    { token: "{source}", desc: "原文件名" }
+    { token: "{source}", desc: "原文件名" },
+    { token: "{date}", desc: "发布日期" },
+    { token: "{time}", desc: "发布时间" }
   ];
   var FILENAME_PREVIEW_SAMPLES = {
     weibo: { postId: "5123456789", author: "小明", source: "008abcly1gw91xyz" },
     x: { postId: "1791782688123456789", author: "handle", source: "GkN9XYZaIAA" }
   };
-  var FILENAME_KNOWN_TOKENS = FILENAME_PLACEHOLDERS.map((placeholder) => placeholder.token.slice(1, -1));
-  function findUnknownFilenameTokens(template) {
-    const matches = typeof template === "string" ? template.match(/\{[a-zA-Z]+\}/g) || [] : [];
-    return matches.filter((token) => !FILENAME_KNOWN_TOKENS.includes(token.slice(1, -1)));
-  }
+  var FILENAME_PREVIEW_TIME = new Date(2026, 11, 10, 9, 5, 3);
+  var FILENAME_FORMAT_PRESETS = ["{date:yyyyMMdd}", "{date:yyMMdd}", "{time:HHmmss}", "{time:HHmm}"];
   function createUi({ config, utils: utils2, windowRef, documentRef, addStyle }) {
     const platform = utils2.getPlatformAdapter();
     let resolvedMediaItemsCache = /* @__PURE__ */ new WeakMap();
@@ -5185,11 +5275,9 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         body.className = "weibo-img-filename-body";
         const hint = documentRef.createElement("div");
         hint.className = "weibo-img-filename-hint";
-        hint.textContent = "点击或拖动占位符插入输入框；扩展名（.jpg/.gif/.mov 等）由脚本自动添加。";
+        hint.textContent = "点击或拖动标签插入模板。扩展名由脚本自动添加。";
         body.appendChild(hint);
-        const chips = documentRef.createElement("div");
-        chips.className = "weibo-img-filename-chips";
-        FILENAME_PLACEHOLDERS.forEach(({ token, desc }) => {
+        const createChip = (token, desc) => {
           const chip = documentRef.createElement("button");
           chip.type = "button";
           chip.className = "weibo-img-filename-chip";
@@ -5208,9 +5296,36 @@ OR OTHER DEALINGS IN THE SOFTWARE.
               event.dataTransfer.effectAllowed = "copy";
             }
           });
-          chips.appendChild(chip);
-        });
+          return chip;
+        };
+        const chips = documentRef.createElement("div");
+        chips.className = "weibo-img-filename-chips";
+        for (const { token, desc } of FILENAME_PLACEHOLDERS) {
+          chips.appendChild(createChip(token, desc));
+        }
         body.appendChild(chips);
+        const formats = documentRef.createElement("details");
+        formats.className = "weibo-img-filename-formats";
+        const summary = documentRef.createElement("summary");
+        summary.textContent = "自定义日期和时间格式";
+        formats.appendChild(summary);
+        const formatHint = documentRef.createElement("div");
+        formatHint.className = "weibo-img-filename-hint";
+        formatHint.textContent = "默认按本地时间显示 yyyy-MM-dd 和 HH-mm-ss。可改写冒号后的格式，年用 yyyy 或 yy，月用 MM，日用 dd，时、分、秒用 HH、mm、ss。";
+        formats.appendChild(formatHint);
+        const presets = documentRef.createElement("div");
+        presets.className = "weibo-img-filename-chips";
+        for (const token of FILENAME_FORMAT_PRESETS) {
+          const example = renderFilenameTemplate(token, {
+            platform: "weibo",
+            index: 1,
+            publishedAt: FILENAME_PREVIEW_TIME,
+            ...FILENAME_PREVIEW_SAMPLES.weibo
+          });
+          presets.appendChild(createChip(token, example));
+        }
+        formats.appendChild(presets);
+        body.appendChild(formats);
         const inputs = {};
         const previews = {};
         const warns = {};
@@ -5218,14 +5333,15 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         const updatePreviews = () => {
           Object.keys(inputs).forEach((key) => {
             const input = inputs[key];
-            const sample = FILENAME_PREVIEW_SAMPLES[key];
-            previews[key].textContent = `示例：${renderFilenameTemplate(input.value, {
+            const warnings = /* @__PURE__ */ new Set();
+            const example = renderFilenameTemplate(input.value, {
               platform: key,
               index: 1,
-              ...sample
-            })}`;
-            const unknown = findUnknownFilenameTokens(input.value);
-            warns[key].textContent = unknown.length > 0 ? `未识别的占位符：${unknown.join("、")}，将原样保留在文件名中` : "";
+              publishedAt: FILENAME_PREVIEW_TIME,
+              ...FILENAME_PREVIEW_SAMPLES[key]
+            }, (message) => warnings.add(message));
+            previews[key].textContent = `示例：${example}`;
+            warns[key].textContent = [...warnings].join(" ");
           });
         };
         const insertToken = (token) => {
@@ -5321,6 +5437,9 @@ OR OTHER DEALINGS IN THE SOFTWARE.
           }
         });
         const preventScroll = (event) => {
+          if (event.target instanceof Node && body.contains(event.target)) {
+            return;
+          }
           event.preventDefault();
         };
         modal.addEventListener("click", (event) => {
@@ -5386,8 +5505,9 @@ OR OTHER DEALINGS IN THE SOFTWARE.
             renderDownloadButton(btn);
             refreshPostDownloadState(postId);
           }
-          const author = typeof platform.getPostAuthor === "function" ? platform.getPostAuthor(postContainer) : "";
-          const result = await utils2.downloadMediaItems(mediaItems, postId, { author });
+          const author = platform.getPostAuthor?.(postContainer) ?? "";
+          const publishedAt = platform.getPostPublishedAt?.(postContainer, postId);
+          const result = await utils2.downloadMediaItems(mediaItems, postId, { author, publishedAt });
           task.status = !result || result.failedCount > 0 || result.successCount === 0 ? "failed" : result.handedOffCount > 0 ? "started" : "completed";
           scheduleAuthorMissingHint(author);
         } catch (error) {

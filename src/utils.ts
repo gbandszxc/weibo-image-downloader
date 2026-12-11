@@ -17,17 +17,17 @@ export type UtilsWindowRef = WeiboPlatformWindow & XPlatformWindowRef & GifWindo
 /** 两个平台媒体项的结构联合；本模块只消费 imageUrl/videoUrl/kind/ext 等公共字段。 */
 export type UtilsMediaItem = WeiboMediaItem | XMediaItem;
 
-/** 下载命名上下文：author 为帖子作者昵称/handle，采集不到时留空（模板中压缩掉空占位段）。 */
+/** 同帖媒体共用作者与发布时间，采集不到时留空。 */
 export interface DownloadNamingContext {
     author?: string | null;
+    publishedAt?: Date | null;
 }
 
 /** 文件名模板占位符变量；source 为源站原文件名（hash 型），可为空。 */
-export interface FilenameTemplateVars {
+export interface FilenameTemplateVars extends DownloadNamingContext {
     platform: string;
     postId: string;
     index: number;
-    author?: string | null;
     source?: string | null;
 }
 
@@ -49,19 +49,66 @@ function sanitizeFilename(name: string): string {
     return sanitized;
 }
 
+const DEFAULT_PUBLICATION_FORMATS = { date: "yyyy-MM-dd", time: "HH-mm-ss" };
+// 连续同字母作为一个字段，避免把 MMM 等拼写错误拆成多个合法字段。
+const FORMAT_FIELD = /([a-zA-Z])\1*/g;
+
+function formatPublicationTime(
+    published: Date | null | undefined,
+    kind: "date" | "time",
+    format: string | undefined,
+    onWarning?: (message: string) => void
+): string {
+    if (!published || !Number.isFinite(published.getTime())) {
+        return "";
+    }
+
+    // 使用浏览器本地时间，避免 UTC 跨日。月份 M 和分钟 m 区分大小写。
+    const fields: Record<string, number> = kind === "date"
+        ? {
+            yyyy: published.getFullYear(), yy: published.getFullYear() % 100,
+            MM: published.getMonth() + 1, M: published.getMonth() + 1,
+            dd: published.getDate(), d: published.getDate()
+        }
+        : {
+            HH: published.getHours(), H: published.getHours(),
+            mm: published.getMinutes(), m: published.getMinutes(),
+            ss: published.getSeconds(), s: published.getSeconds()
+        };
+    const fallback = DEFAULT_PUBLICATION_FORMATS[kind];
+    let pattern = format ?? fallback;
+    if (!pattern.match(FORMAT_FIELD)?.every((field) => field in fields)) {
+        onWarning?.(`{${kind}:${pattern}} 格式无效，将使用 ${fallback}。请检查大小写。`);
+        pattern = fallback;
+    }
+    return pattern.replace(FORMAT_FIELD, (field) => String(fields[field]).padStart(field.length, "0"));
+}
+
 /**
  * 按模板渲染下载文件名主干（不含扩展名）：替换已知占位符，作者等缺失时压缩多余
  * 分隔符避免出现 `x__1.jpg`、`_1.jpg` 这类空洞名字；未知占位符原样保留让用户可
  * 以看出拼错；模板为空或清洗后为空时回退默认模板。
  */
-export function renderFilenameTemplate(template: string, vars: FilenameTemplateVars): string {
+export function renderFilenameTemplate(template: string, vars: FilenameTemplateVars, onWarning?: (message: string) => void): string {
     const baseTemplate = typeof template === "string" && template.trim() ? template.trim() : DEFAULT_FILENAME_TEMPLATE;
-    let name = baseTemplate
-        .replace(/\{platform\}/g, sanitizeFilenameValue(vars.platform))
-        .replace(/\{postId\}/g, sanitizeFilenameValue(vars.postId))
-        .replace(/\{index\}/g, String(Math.max(1, Math.floor(vars.index) || 1)))
-        .replace(/\{author\}/g, sanitizeFilenameValue(vars.author))
-        .replace(/\{source\}/g, sanitizeFilenameValue(vars.source));
+    const values: Record<string, string> = {
+        "{platform}": sanitizeFilenameValue(vars.platform),
+        "{postId}": sanitizeFilenameValue(vars.postId),
+        "{index}": String(Math.max(1, Math.floor(vars.index) || 1)),
+        "{author}": sanitizeFilenameValue(vars.author),
+        "{source}": sanitizeFilenameValue(vars.source)
+    };
+    // 仅替换模板中的占位符，作者昵称里碰巧出现的 {date} 等文本保持原样。
+    let name = baseTemplate.replace(/\{([a-zA-Z]+)(?::([^{}]*))?\}/g, (token, key: string, format?: string) => {
+        if (key === "date" || key === "time") {
+            return formatPublicationTime(vars.publishedAt, key, format, onWarning);
+        }
+        if (!(token in values)) {
+            onWarning?.(`未识别的占位符 ${token}，将保留在文件名中。`);
+            return token;
+        }
+        return values[token];
+    });
 
     name = sanitizeFilename(name).replace(/_{2,}/g, "_").replace(/^_+|_+$/g, "");
     if (!name) {
@@ -256,6 +303,7 @@ export function createUtils({ config, windowRef, fetchRef, gmDownload, gmXmlhttp
                 postId: normalizedPostId,
                 index: index + 1,
                 author: context?.author,
+                publishedAt: context?.publishedAt,
                 source: getFileBasenameFromUrl(item.imageUrl || item.videoUrl || "", "")
             });
             // 微博 LivePhoto：开启合并时输出单文件 Motion Photo（JPEG 内嵌视频），

@@ -91,6 +91,7 @@ export interface WeiboStatus {
     mid?: string;
     idstr?: string;
     mblogid?: string;
+    created_at?: string;
     pic_ids?: string[];
     pics?: WeiboPicInfo[];
     pic_infos?: Record<string, WeiboPicInfo>;
@@ -176,6 +177,7 @@ export interface WeiboPlatform {
     shouldResolveEmptyMediaItems(postContainer: Element): boolean;
     getPostId(postContainer: Element): string;
     getPostAuthor(postContainer: Element): string;
+    getPostPublishedAt(postContainer: Element, postId: string): Date | null;
     insertDownloadButton(options: { post: Element; btn: HTMLElement }): boolean;
     getPostUrl(article: Element | null | undefined): string | null;
     injectGotoOriginalMenuItem(popMain: HTMLElement, article: Element | null | undefined, documentRef: Document): void;
@@ -814,6 +816,9 @@ export function createWeiboPlatform({
         return null;
     }
 
+    // 媒体列表会随帖子节点缓存，完整 status 则可能已被 LRU 逐出。只保留当前帖的时间，避免命名时再次请求。
+    const postTimes = new WeakMap<Element, { postId: string; createdAt: string }>();
+
     async function resolvePostMediaItems(postContainer: Element, fallbackItems: WeiboMediaItem[]): Promise<WeiboMediaItem[]> {
         if (isMobileWeiboPage()) {
             const status = getVueStatusItem(postContainer);
@@ -831,7 +836,11 @@ export function createWeiboPlatform({
         }
 
         try {
-            const mediaItems = await getWeiboMediaItemsById(statusId);
+            const status = await fetchWeiboStatus(statusId);
+            if (status?.created_at) {
+                postTimes.set(postContainer, { postId: statusId, createdAt: status.created_at });
+            }
+            const mediaItems = getWeiboMediaItemsFromStatus(status);
             return selectPreferredMediaItems(fallbackItems, mediaItems, true);
         } catch (error) {
             log("微博接口解析失败，回退DOM:", (error as Error).message);
@@ -885,6 +894,32 @@ export function createWeiboPlatform({
         }
 
         return getStatusLookupId(postContainer) || getSyntheticPostId(postContainer);
+    }
+
+    function getPostPublishedAt(postContainer: Element, postId: string): Date | null {
+        const cached = postTimes.get(postContainer);
+        const createdAt = isMobileWeiboPage()
+            ? getVueStatusItem(postContainer)?.created_at
+            : cached?.postId === postId ? cached.createdAt : null;
+        if (createdAt) {
+            const published = new Date(createdAt);
+            if (Number.isFinite(published.getTime())) {
+                return published;
+            }
+        }
+
+        // 接口不可用时，只接受头部时间链接上带年月日的完整北京时间，跳过“刚刚”等相对时间。
+        const selector = isSearchPage() ? ".from a[title]" : "header a[title]";
+        for (const link of postContainer.querySelectorAll<HTMLAnchorElement>(selector)) {
+            const match = link.title.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)$/);
+            if (match) {
+                const published = new Date(`${match[1]}T${match[2]}+08:00`);
+                if (Number.isFinite(published.getTime())) {
+                    return published;
+                }
+            }
+        }
+        return null;
     }
 
     /** 读取节点可见文本，剔除注入的下载按钮文案（如"下载中"），避免混进作者名。 */
@@ -1177,6 +1212,7 @@ export function createWeiboPlatform({
         shouldResolveEmptyMediaItems,
         getPostId,
         getPostAuthor,
+        getPostPublishedAt,
         insertDownloadButton,
         getPostUrl,
         injectGotoOriginalMenuItem,

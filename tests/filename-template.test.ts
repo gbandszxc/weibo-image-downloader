@@ -10,7 +10,7 @@ import { createXPlatform } from "../src/platforms/x.ts";
 /**
  * 自定义文件命名模板：renderFilenameTemplate 纯函数（占位符替换/清洗/回退）、
  * buildMediaDownloadJobs 按平台模板出文件名（扩展名仍由脚本控制）、
- * 两平台 getPostAuthor 的 DOM 提取。
+ * 两平台作者和发布时间的提取。
  */
 
 function asMediaItems(items: readonly Partial<UtilsMediaItem>[]): UtilsMediaItem[] {
@@ -74,9 +74,71 @@ test("illegal filename characters are sanitized in substituted values", () => {
 
 test("unknown placeholders are kept as-is so users can spot typos", () => {
     assert.equal(
-        renderFilenameTemplate("{date}_{index}", { platform: "x", postId: "123", index: 1 }),
-        "{date}_1"
+        renderFilenameTemplate("{datte}_{index}", { platform: "x", postId: "123", index: 1 }),
+        "{datte}_1"
     );
+});
+
+test("date and time use local calendar fields, 24-hour time and Windows-safe separators", () => {
+    const vars = { platform: "x", postId: "123", index: 1, publishedAt: new Date(2026, 0, 2, 0, 5, 9) };
+    assert.equal(renderFilenameTemplate("{date}_{time}_{date}", vars), "2026-01-02_00-05-09_2026-01-02");
+    assert.equal(renderFilenameTemplate("{author}_{time}", {
+        ...vars, author: "hi{date}", publishedAt: new Date(2026, 11, 31, 23, 59, 58)
+    }), "hi{date}_23-59-58");
+});
+
+test("custom date patterns support two or four digit years, ordering and literal separators", () => {
+    const vars = { platform: "x", postId: "123", index: 1, publishedAt: new Date(2006, 0, 2, 9, 5, 3) };
+    const warn = (message: string) => assert.fail(message);
+    assert.equal(renderFilenameTemplate("{date:yyyyMMdd}_{date:yyyy-MM-dd}_{date:yyMMdd}", vars, warn),
+        "20060102_2006-01-02_060102");
+    assert.equal(renderFilenameTemplate("{date:dd.MM.yyyy} {date:yyyy年M月d日}", vars, warn),
+        "02.01.2006 2006年1月2日");
+    assert.equal(renderFilenameTemplate("{date:yyyy_MM}_{date:dd}_{time:HHmmss}", vars, warn), "2006_01_02_090503");
+});
+
+test("custom time patterns support minutes, midnight, unpadded fields and filename sanitization", () => {
+    const vars = { platform: "weibo", postId: "77", index: 2, publishedAt: new Date(2026, 11, 1, 0, 5, 9) };
+    assert.equal(renderFilenameTemplate("{time:HHmm}_{time:HHmmss}_{time:H时m分s秒}", vars), "0005_000509_0时5分9秒");
+    assert.equal(renderFilenameTemplate("{date:yyyy/MM/dd}_{time:HH:mm:ss}", vars), "2026_12_01_00_05_09");
+    assert.equal(renderFilenameTemplate("{time}_{date:yyMMdd}_{time:HH-mm}", vars), "00-05-09_261201_00-05");
+});
+
+test("invalid formats warn and fall back per token without changing other placeholders", () => {
+    const vars = { platform: "weibo", postId: "77", index: 2, publishedAt: new Date(2026, 11, 1, 9, 5, 3) };
+    for (const token of ["{date:}", "{date:yyyy-mm-dd}", "{date:MMM}", "{date:---}", "{time:HHMM}", "{time:hhmm}"]) {
+        const warnings: string[] = [];
+        const name = renderFilenameTemplate(`${token}_{date:yyMMdd}_{index}`, vars, (warning) => warnings.push(warning));
+        assert.equal(name, token.startsWith("{date") ? "2026-12-01_261201_2" : "09-05-03_261201_2");
+        assert.equal(warnings.length, 1);
+        assert.ok(warnings[0].includes(token));
+    }
+    const warnings: string[] = [];
+    assert.equal(renderFilenameTemplate("{datte}_{time:HHmm}", vars, (warning) => warnings.push(warning)), "{datte}_0905");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /未识别.*\{datte\}/);
+});
+
+test("missing or invalid publication time collapses separators and never substitutes download time", () => {
+    for (const publishedAt of [undefined, null, new Date(NaN)]) {
+        const vars = { platform: "weibo", postId: "77", index: 2, publishedAt };
+        assert.equal(renderFilenameTemplate("{date}_{postId}_{time}_{index}", vars), "77_2");
+        assert.equal(renderFilenameTemplate("{date}_{time}", vars), "weibo_77_2");
+        assert.equal(renderFilenameTemplate("{date:yyMMdd}_{time:HHmm}_{postId}", vars), "77");
+        assert.equal(renderFilenameTemplate("{date:yyyyMMdd}_{time:HHmmss}", vars), "weibo_77_2");
+    }
+});
+
+test("all media in a batch share the publication time and retain their own indices and extensions", () => {
+    const template = "{date:yyyyMMdd}_{time:HHmmss}_{index}";
+    for (const hostname of ["weibo.com", "x.com"]) {
+        const utils = createTestUtils({ FILENAME_TEMPLATE_WEIBO: template, FILENAME_TEMPLATE_X: template }, hostname);
+        const jobs = utils.buildMediaDownloadJobs(asMediaItems([
+            { kind: "image", imageUrl: "https://example.com/a.jpg" },
+            { kind: "video", videoUrl: "https://example.com/b.mp4" }
+        ]), "77", { publishedAt: new Date(2026, 5, 9, 22, 3, 4) });
+        assert.deepEqual(jobs.map(job => job.filename), ["20260609_220304_1.jpg", "20260609_220304_2.mp4"]);
+    }
 });
 
 test("blank template falls back to the default", () => {
@@ -148,12 +210,12 @@ test("weibo LivePhoto merge keeps .MP.jpg suffix with a custom template", () => 
     ]);
 });
 
-function createWeiboPlatformForHostname(hostname: string) {
+function createWeiboPlatformForHostname(hostname: string, fetchRef: typeof fetch = async () => {
+    throw new Error("fetch should not be called");
+}) {
     return createWeiboPlatform({
         windowRef: { location: { hostname }, open() {} },
-        fetchRef: async () => {
-            throw new Error("fetch should not be called");
-        },
+        fetchRef,
         log() {},
         getFileBasenameFromUrl(_url, fallback) {
             return fallback;
@@ -163,6 +225,35 @@ function createWeiboPlatformForHostname(hostname: string) {
         }
     });
 }
+
+test("weibo retains the outer post's created_at from media resolution without another fetch", async () => {
+    let requests = 0;
+    const platform = createWeiboPlatformForHostname("weibo.com", async () => {
+        requests++;
+        return Response.json({
+            created_at: "Thu Dec 10 01:05:03 +0800 2026",
+            retweeted_status: { created_at: "Wed Dec 09 00:00:00 +0800 2026" }
+        });
+    });
+    const post = { getAttribute: () => "77", querySelectorAll: () => [] } as unknown as Element;
+    await platform.resolvePostMediaItems(post, []);
+    assert.equal(platform.getPostPublishedAt(post, "77")?.toISOString(), "2026-12-09T17:05:03.000Z");
+    assert.equal(platform.getPostPublishedAt(post, "88"), null, "复用容器不能沿用其他帖的时间");
+    assert.equal(requests, 1);
+});
+
+test("weibo reads mobile status and falls back to absolute desktop header times only", () => {
+    const mobile = createWeiboPlatformForHostname("m.weibo.cn");
+    const post = { __vue__: { item: { mid: "77", created_at: "Thu Dec 10 09:05:03 +0800 2026" } } };
+    assert.equal(mobile.getPostPublishedAt(post as unknown as Element, "77")?.toISOString(), "2026-12-10T01:05:03.000Z");
+
+    const desktop = createWeiboPlatformForHostname("weibo.com");
+    const header = (title: string) => ({
+        querySelectorAll: (selector: string) => selector === "header a[title]" ? [{ title }] : []
+    }) as unknown as Element;
+    assert.equal(desktop.getPostPublishedAt(header("2026-12-10 09:05"), "77")?.toISOString(), "2026-12-10T01:05:00.000Z");
+    assert.equal(desktop.getPostPublishedAt(header("3分钟前"), "77"), null);
+});
 
 test("weibo getPostAuthor reads the mobile nickname node excluding the injected button", () => {
     const platform = createWeiboPlatformForHostname("m.weibo.cn");
@@ -325,14 +416,43 @@ test("weibo getPostAuthor never substitutes the detail-page author for another p
     );
 });
 
-test("x getPostAuthor prefers the @handle text and falls back to profile links", () => {
-    const platform = createXPlatform({
+function createTestXPlatform() {
+    return createXPlatform({
         windowRef: { location: { hostname: "x.com", pathname: "/home" } as Location },
         log() {},
         getFileExtensionFromUrl(_url, fallback = ".jpg") {
             return fallback;
         }
     });
+}
+
+test("X uses the matching post's datetime and excludes quoted or nested posts", () => {
+    const platform = createTestXPlatform();
+    const time = (id: string, dateTime: string, nested = false) => ({
+        dateTime,
+        closest: (selector: string) => selector === "article" ? (nested ? {} : post) : { pathname: `/user/status/${id}` }
+    });
+    const post = {
+        querySelectorAll: () => [
+            time("123", "2026-03-04T05:06:07Z", true),
+            time("456", "2026-02-03T04:05:06Z"),
+            time("123", "2026-01-02T03:04:05Z")
+        ]
+    } as unknown as Element;
+    assert.equal(platform.getPostPublishedAt(post, "123")?.toISOString(), "2026-01-02T03:04:05.000Z");
+});
+
+test("X without a datetime decodes a Snowflake but rejects synthetic, legacy and oversized IDs", () => {
+    const platform = createTestXPlatform();
+    const post = { querySelectorAll: () => [] } as unknown as Element;
+    assert.equal(platform.getPostPublishedAt(post, "2130606422820089928")?.toISOString(), "2026-12-09T10:12:10.610Z");
+    for (const id of ["x_1", "123", "9999999999999999999"]) {
+        assert.equal(platform.getPostPublishedAt(post, id), null);
+    }
+});
+
+test("x getPostAuthor prefers the @handle text and falls back to profile links", () => {
+    const platform = createTestXPlatform();
 
     const handlePost = {
         querySelector(selector: string) {
