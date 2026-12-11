@@ -92,7 +92,8 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
     const imageSelectors = ['article img[src*="twimg.com"]'];
     const legacyPostSelector = 'article[data-testid="tweet"]';
     const replyActionSelector = '[role="group"] [data-engagement-action="reply"]';
-    const postSelectors = [`${legacyPostSelector}, article:has(${replyActionSelector})`];
+    // 旧版移动浏览器可能不支持 :has()，由 shouldSkipPost 逐帖判断新旧结构。
+    const postSelectors = ["article"];
     const statusTooltipSelector = 'a[data-base-ui-tooltip-trigger][href*="/status/"]';
     const tweetResultOperationId = "SgZWKwvBiOKrSC0QeOGvXw";
     const tweetResultFeatures = {
@@ -795,6 +796,19 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
                 ? timestampLink.parentElement || authorRow
                 : authorRow;
             target.appendChild(btn);
+            return true;
+        }
+
+        // 触屏版没有悬停标记。列表的时间链接与作者同排，详情页只有顶部菜单可用。
+        const headerTime = post.querySelector('.x-middot-group a[href*="/status/"]');
+        if (headerTime?.parentElement && headerTime.closest("article") === post) {
+            headerTime.parentElement.appendChild(btn);
+            return true;
+        }
+
+        const headerMenu = post.querySelector('button[data-slot="xds-menu-trigger"][aria-haspopup="menu"]:not([data-engagement-action])');
+        if (headerMenu?.parentElement && headerMenu.closest("article") === post && !headerMenu.closest('[role="group"]')) {
+            headerMenu.parentElement.insertBefore(btn, headerMenu);
             return true;
         }
 

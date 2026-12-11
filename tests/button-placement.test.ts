@@ -465,6 +465,46 @@ test("button placement matches current weibo and x page rules", async (t) => {
         assert.deepEqual(authorRow.appended, [btn]);
     });
 
+    await t.test("touch X keeps the button next to the timestamp without hover metadata", () => {
+        const platform = createXPlatformForTests();
+        const btn = { id: "btn" } as HTMLElement;
+        const row = createAppendRecorder("timestamp");
+        const post = {
+            querySelector(selector: string) {
+                if (selector === '.x-middot-group a[href*="/status/"]') {
+                    return { closest: () => post, parentElement: row };
+                }
+                return null;
+            }
+        } as unknown as Element;
+
+        assert.equal(platform.insertDownloadButton({ post, btn }), true);
+        assert.deepEqual(row.appended, [btn]);
+    });
+
+    await t.test("touch X detail keeps the button by the header menu above the content", () => {
+        const platform = createXPlatformForTests();
+        const btn = { style: {} } as HTMLElement;
+        const header = createInsertRecorder("header");
+        const footer = createInsertRecorder("actions");
+        const menu = {
+            closest: (selector: string) => selector === "article" ? post : null,
+            parentElement: header
+        };
+        const post = {
+            querySelector(selector: string) {
+                if (selector.includes('data-slot="xds-menu-trigger"')) {
+                    return menu;
+                }
+                return selector === '[role="group"]' ? { parentElement: footer } : null;
+            }
+        } as unknown as Element;
+
+        assert.equal(platform.insertDownloadButton({ post, btn }), true);
+        assert.deepEqual(header.calls, [{ node: btn, before: menu }]);
+        assert.deepEqual(footer.calls, []);
+    });
+
     await t.test("x finally falls back to the action group when neither header nor time row exists", () => {
         const platform = createXPlatformForTests();
         const btn = { id: "btn" } as HTMLElement;

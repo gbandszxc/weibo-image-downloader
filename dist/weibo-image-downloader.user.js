@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         微博/X图片批量下载器
 // @namespace    http://tampermonkey.net/
-// @version      1.5.13
+// @version      1.5.14
 // @description  一键下载微博和X帖子中的所有图片为原图，可选开启视频下载
 // @author       gbandszxc
 // @match        https://weibo.com/*
@@ -1753,7 +1753,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
     const imageSelectors = ['article img[src*="twimg.com"]'];
     const legacyPostSelector = 'article[data-testid="tweet"]';
     const replyActionSelector = '[role="group"] [data-engagement-action="reply"]';
-    const postSelectors = [`${legacyPostSelector}, article:has(${replyActionSelector})`];
+    const postSelectors = ["article"];
     const statusTooltipSelector = 'a[data-base-ui-tooltip-trigger][href*="/status/"]';
     const tweetResultOperationId = "SgZWKwvBiOKrSC0QeOGvXw";
     const tweetResultFeatures = {
@@ -2319,6 +2319,16 @@ OR OTHER DEALINGS IN THE SOFTWARE.
         const timestampLink = getPostTimestampLink(post);
         const target = timestampLink && authorRow.parentElement?.contains(timestampLink) ? timestampLink.parentElement || authorRow : authorRow;
         target.appendChild(btn);
+        return true;
+      }
+      const headerTime = post.querySelector('.x-middot-group a[href*="/status/"]');
+      if (headerTime?.parentElement && headerTime.closest("article") === post) {
+        headerTime.parentElement.appendChild(btn);
+        return true;
+      }
+      const headerMenu = post.querySelector('button[data-slot="xds-menu-trigger"][aria-haspopup="menu"]:not([data-engagement-action])');
+      if (headerMenu?.parentElement && headerMenu.closest("article") === post && !headerMenu.closest('[role="group"]')) {
+        headerMenu.parentElement.insertBefore(btn, headerMenu);
         return true;
       }
       const timeEl = post.querySelector("time");
