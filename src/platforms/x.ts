@@ -226,9 +226,23 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             node.closest("[data-testid]");
     }
 
-    function isGifVideo(video: HTMLVideoElement): boolean {
-        if (video.poster?.startsWith("https://pbs.twimg.com/tweet_video_thumb/")) {
+    // 移动版 X 播放前可能只挂载封面，tweet_video_thumb 与动图 MP4 共用媒体 ID。
+    function gifUrlFromCover(cover: string): string | null {
+        const id = cover?.match(/^https:\/\/pbs\.twimg\.com\/tweet_video_thumb\/([\w-]+)(?:\.jpe?g)?(?:[?#]|$)/)?.[1];
+        return id ? `https://video.twimg.com/tweet_video/${id}.mp4` : null;
+    }
+
+    function belongsToPost(node: Element, post: Element): boolean {
+        const article = node.closest?.("article");
+        return !article || article === post;
+    }
+
+    function isGifVideo(video: HTMLVideoElement, url: string): boolean {
+        if (/^https:\/\/video\.twimg\.com\/tweet_video\/[\w-]+\.mp4(?:[?#]|$)/.test(url)) {
             return true;
+        }
+        if (url.startsWith("https://video.twimg.com/amplify_video/") || url.startsWith("https://video.twimg.com/ext_tw_video/")) {
+            return false;
         }
         const container = getVideoMediaContainer(video);
         const text = container?.textContent || "";
@@ -273,7 +287,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         return alt.includes("视频") || alt.includes("video");
     }
 
-    function findImagesInPost(container: Element, selectors = imageSelectors): HTMLImageElement[] {
+    function findImagesInPost(container: Element, selectors = imageSelectors, gifCovers?: Map<string, string>): HTMLImageElement[] {
         const images: HTMLImageElement[] = [];
         const seen = new Set<string>();
 
@@ -287,6 +301,12 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
                     }
                     if (!src.includes("pbs.twimg.com")) {
                         return;
+                    }
+                    if (gifCovers) {
+                        const gifUrl = gifUrlFromCover(src);
+                        if (gifUrl && belongsToPost(img, container)) {
+                            gifCovers.set(gifUrl, src);
+                        }
                     }
                     if (!isPhotoImageUrl(src)) {
                         return;
@@ -366,7 +386,8 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
         const seen = new Set<string>();
 
         const photoCarousel = getPhotoViewerCarousel(container);
-        const photoImages = findImagesInPost(container);
+        const gifCovers = new Map<string, string>();
+        const photoImages = findImagesInPost(container, imageSelectors, gifCovers);
         if (photoCarousel) {
             photoImages.unshift(...findImagesInPost(photoCarousel, ['img[src*="pbs.twimg.com/media/"]']));
         }
@@ -400,18 +421,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             return mediaItems;
         }
 
-        const videos = container.querySelectorAll<HTMLVideoElement>("video");
-        videos.forEach((video) => {
-            const isGif = isGifVideo(video);
-            if (!isGif && !isVideoDownloadEnabled()) {
-                return;
-            }
-
-            const url = getVideoSourceUrl(video);
-            if (!url) {
-                return;
-            }
-
+        function addVideo(url: string, poster: string, isGif: boolean) {
             const kind = isGif ? "gif" : "video";
             const key = `${kind}:${url.split("?")[0]}`;
             if (seen.has(key)) {
@@ -425,13 +435,32 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
                 kind,
                 label: isGif ? `GIF ${mediaCount}` : `视频 ${mediaCount}`,
                 url,
-                thumbnailUrl: getXThumbnailUrl(video.poster),
+                thumbnailUrl: getXThumbnailUrl(poster),
                 fallbackExt: ".mp4"
             });
             if (item) {
                 mediaItems.push(item);
             }
-        });
+        }
+
+        for (const video of container.querySelectorAll<HTMLVideoElement>("video")) {
+            if (!belongsToPost(video, container)) {
+                continue;
+            }
+            const gifUrl = gifUrlFromCover(video.poster);
+            const url = getVideoSourceUrl(video) || gifUrl;
+            if (!url) {
+                continue;
+            }
+            const isGif = !!gifUrl || isGifVideo(video, url);
+            if (gifUrl) {
+                gifCovers.delete(gifUrl);
+            }
+            if (isGif || isVideoDownloadEnabled()) {
+                addVideo(url, video.poster || gifCovers.get(url.split("?")[0]) || "", isGif);
+            }
+        }
+        gifCovers.forEach((cover, url) => addVideo(url, cover, true));
 
         return mediaItems;
     }

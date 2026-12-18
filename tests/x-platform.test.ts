@@ -135,6 +135,56 @@ test("new X identifies a GIF without legacy video container metadata", () => {
     ]);
 });
 
+test("mobile X exposes the same GIF before playback and after the player mounts", () => {
+    const poster = "https://pbs.twimg.com/tweet_video_thumb/HZuvTf5a4AAH04U?format=jpg&name=large";
+    const url = "https://video.twimg.com/tweet_video/HZuvTf5a4AAH04U.mp4";
+    for (const enabled of [false, true]) {
+        const platform = createXPlatformForTests({ ENABLE_VIDEO_DOWNLOAD: enabled });
+        for (const [images, videos, source] of [
+            [[{ src: poster }], [], url],
+            [[], [{ poster }], url],
+            [[], [{ poster: poster.split("?")[0] + ".jpg", src: "blob:https://x.com/demo" }], url],
+            [[{ src: poster }], [{ poster, currentSrc: url + "?tag=1" }], url + "?tag=1"],
+            [[{ src: poster }], [{ currentSrc: url }], url]
+        ] as const) {
+            const post = createQueryContainer({
+                'article img[src*="twimg.com"]': images,
+                video: videos
+            });
+            const items = platform.getDomMediaItems(post);
+            assert.equal(items.length, 1);
+            assert.equal(items[0].kind, "gif");
+            assert.equal(items[0].imageUrl, source);
+            assert.equal(items[0].imageExt, ".mp4");
+            assert.match(items[0].thumbnailUrl!, /HZuvTf5a4AAH04U.*name=small/);
+            assert.equal(platform.resolvePostMediaItems(post, items), items);
+        }
+    }
+});
+
+test("X ignores unrelated covers, nested tweets and ordinary videos with video download off", () => {
+    const platform = createXPlatformForTests({ ENABLE_VIDEO_DOWNLOAD: false });
+    const otherPost = createQueryContainer({});
+    const poster = "https://pbs.twimg.com/tweet_video_thumb/Other.jpg";
+    const post = createQueryContainer({
+        'article img[src*="twimg.com"]': [
+            { src: poster, closest: () => otherPost },
+            { src: "https://pbs.twimg.com/amplify_video_thumb/NotGif.jpg" },
+            { src: "https://pbs.twimg.com/ext_tw_video_thumb/NotGif.jpg" },
+            { src: "https://other.example/?src=" + poster },
+            { src: "https://pbs.twimg.com/tweet_video_thumb/bad/path.jpg" }
+        ],
+        video: [
+            { poster, closest: () => otherPost },
+            {
+                currentSrc: "https://video.twimg.com/amplify_video/ordinary.mp4",
+                closest: (selector: string) => selector === "article" ? null : { textContent: "GIF" }
+            }
+        ]
+    });
+    assert.deepEqual(platform.getDomMediaItems(post), []);
+});
+
 test("x platform keeps photo items, converts GIF videos to downloadable media, and skips pure videos", () => {
     const platform = createXPlatformForTests();
 
@@ -164,8 +214,8 @@ test("x platform keeps photo items, converts GIF videos to downloadable media, a
                 querySelectorAll() {
                     return [];
                 },
-                closest() {
-                    return gifContainer;
+                closest(selector: string) {
+                    return selector === '[data-testid="videoComponent"]' ? gifContainer : null;
                 }
             },
             {
@@ -175,8 +225,8 @@ test("x platform keeps photo items, converts GIF videos to downloadable media, a
                 querySelectorAll() {
                     return [];
                 },
-                closest() {
-                    return videoContainer;
+                closest(selector: string) {
+                    return selector === '[data-testid="videoComponent"]' ? videoContainer : null;
                 }
             }
         ]
@@ -210,8 +260,8 @@ test("video-enabled x platform includes regular videos when a direct source is a
                 querySelectorAll() {
                     return [];
                 },
-                closest() {
-                    return videoContainer;
+                closest(selector: string) {
+                    return selector === '[data-testid="videoComponent"]' ? videoContainer : null;
                 }
             }
         ]
