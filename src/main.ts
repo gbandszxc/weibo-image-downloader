@@ -141,7 +141,7 @@ if (typeof GM_registerMenuCommand === "function") {
             registerVideoDownloadMenu();
             if (ui) {
                 ui.refreshDownloadButtons();
-                ui.showToast(`视频下载已${nextValue ? "开启" : "关闭"}，当前页面已更新`);
+                ui.showToast(`视频下载已${nextValue ? "开启" : "关闭"}`);
             }
         });
         videoDownloadMenuRegistered = true;
@@ -220,6 +220,33 @@ if (typeof GM_registerMenuCommand === "function") {
         livePhotoMergeMenuRegistered = true;
     }
     registerLivePhotoMergeMenu();
+
+    if (typeof GM_addValueChangeListener === "function") {
+        function onRemoteChange(key: string, update: (value: unknown) => void): void {
+            GM_addValueChangeListener(key, (_key, _previous, value, remote) => {
+                if (remote) update(value);
+            });
+        }
+        onRemoteChange(CONFIG.VIDEO_DOWNLOAD_SETTING_KEY, value => {
+            runtimeConfig.ENABLE_VIDEO_DOWNLOAD = Boolean(value ?? CONFIG.ENABLE_VIDEO_DOWNLOAD);
+            registerVideoDownloadMenu();
+            ui.refreshDownloadButtons();
+        });
+        onRemoteChange(CONFIG.X_GIF_AUTO_CONVERT_SETTING_KEY, value => {
+            runtimeConfig.X_GIF_AUTO_CONVERT = Boolean(value ?? CONFIG.X_GIF_AUTO_CONVERT);
+            registerXGifMenu();
+        });
+        onRemoteChange(CONFIG.LIVEPHOTO_AUTO_MERGE_SETTING_KEY, value => {
+            runtimeConfig.LIVEPHOTO_AUTO_MERGE = Boolean(value ?? CONFIG.LIVEPHOTO_AUTO_MERGE);
+            registerLivePhotoMergeMenu();
+        });
+        onRemoteChange(CONFIG.FILENAME_TEMPLATE_WEIBO_SETTING_KEY, () => {
+            runtimeConfig.FILENAME_TEMPLATE_WEIBO = loadFilenameTemplate(CONFIG.FILENAME_TEMPLATE_WEIBO_SETTING_KEY);
+        });
+        onRemoteChange(CONFIG.FILENAME_TEMPLATE_X_SETTING_KEY, () => {
+            runtimeConfig.FILENAME_TEMPLATE_X = loadFilenameTemplate(CONFIG.FILENAME_TEMPLATE_X_SETTING_KEY);
+        });
+    }
 
     GM_registerMenuCommand("常见问题", () => {
         if (typeof GM_openInTab === "function") {

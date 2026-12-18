@@ -46,6 +46,7 @@ const metadataLines = [
   "// @grant        GM_unregisterMenuCommand",
   "// @grant        GM_getValue",
   "// @grant        GM_setValue",
+  "// @grant        GM_addValueChangeListener",
   "// @grant        GM_openInTab",
   `// @updateURL    ${rawDistUrl}`,
   `// @downloadURL  ${rawDistUrl}`,
