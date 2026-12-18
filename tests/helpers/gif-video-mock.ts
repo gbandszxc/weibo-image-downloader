@@ -11,6 +11,7 @@ export interface GifVideoMockOptions {
 export function createGifVideoMock({ duration = 0.12, failOn = null, width = 2, height = 1, frames = null }: GifVideoMockOptions = {}) {
     const seeks: number[] = [];
     const drawnTimes: number[] = [];
+    const clearedTimes: number[] = [];
     const revokedUrls: string[] = [];
     const anchors: { href: string; download: string }[] = [];
     let loadCalls = 0;
@@ -51,6 +52,9 @@ export function createGifVideoMock({ duration = 0.12, failOn = null, width = 2, 
     const canvas = {
         getContext() {
             return {
+                clearRect() {
+                    clearedTimes.push(video.currentTime);
+                },
                 drawImage() {
                     drawnTimes.push(video.currentTime);
                 },
@@ -106,6 +110,7 @@ export function createGifVideoMock({ duration = 0.12, failOn = null, width = 2, 
         anchors,
         seeks,
         drawnTimes,
+        clearedTimes,
         revokedUrls,
         get cleanup() { return { loadCalls, paused, sourceRemoved }; }
     };

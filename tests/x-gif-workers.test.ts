@@ -11,6 +11,7 @@ import { buildGifWorker, gifWorkerPlugin } from "../scripts/gif-worker.mjs";
 import { acquireGifWorkers } from "../src/x-gif-workers.ts";
 import type { AcquiredGifWorkers, GifWindowLike } from "../src/x-gif-workers.ts";
 import { convertXVideoToGif } from "../src/x-gif.ts";
+import { runGifJob, type GifJobData } from "../src/x-gif-worker.ts";
 import type { GifColor } from "gifenc";
 import { createGifVideoMock } from "./helpers/gif-video-mock.ts";
 
@@ -257,6 +258,41 @@ test("an encoding worker failure preserves GIF pixels and timing through fallbac
     assert.deepEqual([...pixels], [0, 0, 0, 255, 0, 255, 0, 255]);
     assert.equal(env.terminations.length, 2);
     assert.equal(mock.cleanup.sourceRemoved, true);
+});
+
+test("blank bitmap captures retry at the same timestamp without dropping true black or dark frames", async () => {
+    const red = new Uint8Array([255, 0, 0, 255]);
+    const green = new Uint8Array([0, 255, 0, 255]);
+    const black = new Uint8Array([0, 0, 0, 255]);
+    const dark = new Uint8Array([0, 0, 1, 255]);
+    const frames = [red, green, black, dark];
+    const captures = [new Uint8Array(4), black, black, dark];
+    const mock = createGifVideoMock({ width: 1, duration: 0.19, frames });
+    Object.assign(mock.windowRef, {
+        OffscreenCanvas: class {},
+        createImageBitmap: async () => ({ close() {} }),
+        Worker: class {
+            onmessage!: (event: { data: unknown }) => void;
+            postMessage(job: GifJobData & { id: number }) {
+                const result = job.command === "capture"
+                    ? { pixels: new Uint8ClampedArray(captures.shift()!) } : runGifJob(job);
+                queueMicrotask(() => this.onmessage({ data: { id: job.id, ...result } }));
+            }
+            terminate() {}
+        }
+    });
+    const gif = await context.gifTest.convertXVideoToGif(new Blob(["blank-capture"]), mock.windowRef);
+    assert.deepEqual(mock.seeks, [0.05, 0.1, 0.15]);
+    assert.deepEqual(mock.clearedTimes, [0, 0.05, 0.1]);
+    assert.deepEqual(mock.drawnTimes, mock.clearedTimes);
+    const reader = new GifReader(new Uint8Array(await gif.arrayBuffer()));
+    assert.equal(reader.numFrames(), frames.length);
+    const pixels = new Uint8Array(4);
+    for (const [i, expected] of frames.entries()) {
+        reader.decodeAndBlitFrameRGBA(i, pixels);
+        assert.deepEqual(pixels, expected);
+        assert.equal(reader.frameInfo(i).delay, i === 3 ? 4 : 5);
+    }
 });
 
 test("failed bitmap capture recovers from the held video frame and closes the bitmap", async () => {

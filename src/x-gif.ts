@@ -15,6 +15,13 @@ interface QueuedGifFrame {
     delay: number;
 }
 
+function hasVisibleColor(pixels: ImageData["data"]): boolean {
+    for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] && (pixels[i] || pixels[i + 1] || pixels[i + 2])) return true;
+    }
+    return false;
+}
+
 function waitForVideo(video: HTMLVideoElement, eventName: string, action: () => void): Promise<void> {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => finish(new Error("视频解码超时")), 30000);
@@ -141,6 +148,13 @@ export async function convertXVideoToGif(blob: Blob, windowRef: GifWindowLike): 
                 context.drawImage(video, 0, 0, width, height);
                 await yieldForGifUi(windowRef);
                 data = context.getImageData(0, 0, width, height).data;
+            }
+            if (!hasVisibleColor(data)) {
+                // WebView 在 seeked 后可能暂时读出空帧，离屏暂停的视频不保证再触发视频帧回调。
+                await new Promise((resolve) => setTimeout(resolve, 16));
+                context.clearRect(0, 0, width, height);
+                const retry = readFrame();
+                if (hasVisibleColor(retry)) data = retry;
             }
             const delay = Math.min(frameDelay, durationMs - frame * frameDelay);
             const raw = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
