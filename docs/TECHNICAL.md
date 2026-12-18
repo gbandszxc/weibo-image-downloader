@@ -29,6 +29,8 @@
 
 新版图片预览左栏的轮播提供当前主帖的图片。脚本按当前 URL 的帖子 ID 将轮播媒体关联到右栏主帖，并合并接口返回的补充媒体。新版 GIF 播放器去掉媒体容器标记后，可通过 `tweet_video_thumb` 封面识别 GIF。
 
+X 只展示封面时，脚本从本帖的 `img.src` 或 `video.poster` 提取 `pbs.twimg.com/tweet_video_thumb/` 下的媒体 ID，生成 `https://video.twimg.com/tweet_video/<ID>.mp4`。播放器挂载后优先使用视频直链，合并重复封面，跳过嵌套帖和普通视频封面。
+
 页面未提供视频直链时，通过 `TweetResultByRestId` 读取媒体，并选择最高码率的 MP4。普通响应的媒体位于 `result.legacy.extended_entities.media`；限制回复等可见性策略可能返回 `TweetWithVisibilityResults`，此时先展开 `result.tweet` 再读取媒体。引用帖也按相同规则展开，避免漏掉其图片。纯视频帖只有在开启视频下载且解析到媒体后才显示下载按钮。
 
 ## 下载策略
