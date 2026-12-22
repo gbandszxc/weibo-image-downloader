@@ -15,6 +15,13 @@ interface QueuedGifFrame {
     delay: number;
 }
 
+function hasOpaquePixel(pixels: ImageData["data"]): boolean {
+    for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i]) return true;
+    }
+    return false;
+}
+
 function hasVisibleColor(pixels: ImageData["data"]): boolean {
     for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i + 3] && (pixels[i] || pixels[i + 1] || pixels[i + 2])) return true;
@@ -150,11 +157,41 @@ export async function convertXVideoToGif(blob: Blob, windowRef: GifWindowLike): 
                 data = context.getImageData(0, 0, width, height).data;
             }
             if (!hasVisibleColor(data)) {
+                const retryRead = () => {
+                    context.clearRect(0, 0, width, height);
+                    return readFrame();
+                };
                 // WebView 在 seeked 后可能暂时读出空帧，离屏暂停的视频不保证再触发视频帧回调。
                 await new Promise((resolve) => setTimeout(resolve, 16));
-                context.clearRect(0, 0, width, height);
-                const retry = readFrame();
-                if (hasVisibleColor(retry)) data = retry;
+                let retry = retryRead();
+                if (!hasVisibleColor(retry) && frame === 0) {
+                    // 蜂窝网络下 Chromium 会把 preload="auto" 降级为 metadata，离屏视频挂起启动后
+                    // 仍会触发 loadeddata 但尚未解码首帧；需先做非零 seek 再回到 0 唤醒解码管线。
+                    const wakeTime = Math.min(frameDelay / 1000, video.duration / 2);
+                    if (wakeTime > 0) {
+                        await waitForVideo(video, "seeked", () => {
+                            video.currentTime = wakeTime;
+                        });
+                        if (video.currentTime !== 0) {
+                            await waitForVideo(video, "seeked", () => {
+                                video.currentTime = 0;
+                            });
+                        }
+                        retry = retryRead();
+                        for (let attempt = 0; !hasVisibleColor(retry) && attempt < (hasOpaquePixel(retry) ? 1 : 4); attempt++) {
+                            await new Promise((resolve) => setTimeout(resolve, 16));
+                            retry = retryRead();
+                        }
+                    }
+                } else {
+                    for (let attempt = 0; !hasVisibleColor(retry) && !hasOpaquePixel(retry) && attempt < 3; attempt++) {
+                        await new Promise((resolve) => setTimeout(resolve, 16));
+                        retry = retryRead();
+                    }
+                }
+                if (hasVisibleColor(retry) || (!hasOpaquePixel(data) && hasOpaquePixel(retry))) {
+                    data = retry;
+                }
             }
             const delay = Math.min(frameDelay, durationMs - frame * frameDelay);
             const raw = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);

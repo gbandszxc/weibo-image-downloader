@@ -321,3 +321,110 @@ test("failed bitmap capture recovers from the held video frame and closes the bi
     assert.equal(terminated, 1);
     assert.equal(mock.cleanup.sourceRemoved, true);
 });
+
+function createSuspendedStartupMock(duration: number, frames: Uint8Array[]) {
+    const mock = createGifVideoMock({ width: 1, height: 1, duration, frames });
+    const blank = new Uint8ClampedArray(4);
+    let woken = false;
+    let bitmapErrors = 0;
+    const origDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(mock.video), "currentTime")!;
+    Object.defineProperty(mock.video, "currentTime", {
+        get() { return origDesc.get!.call(this); },
+        set(value: number) {
+            if (value > 0) woken = true;
+            origDesc.set!.call(this, value);
+        }
+    });
+    const origCreateElement = mock.windowRef.document.createElement;
+    mock.windowRef.document.createElement = ((tag: string) => {
+        const el = origCreateElement.call(mock.windowRef.document, tag);
+        if (tag === "canvas") {
+            const canvas = el as unknown as {
+                getContext: (...args: unknown[]) => {
+                    getImageData: (...idArgs: unknown[]) => { data: Uint8ClampedArray };
+                };
+            };
+            const origGetContext = canvas.getContext;
+            canvas.getContext = function (...args: unknown[]) {
+                const ctx = origGetContext.apply(this, args);
+                const origGetImageData = ctx.getImageData;
+                ctx.getImageData = function (...idArgs: unknown[]) {
+                    return woken ? origGetImageData.apply(this, idArgs) : { data: blank.slice() };
+                };
+                return ctx;
+            };
+        }
+        return el;
+    }) as typeof mock.windowRef.document.createElement;
+    const currentPixels = () => woken
+        ? new Uint8ClampedArray(frames[Math.min(Math.round(mock.video.currentTime / 0.05), frames.length - 1)])
+        : blank.slice();
+    Object.assign(mock.windowRef, {
+        OffscreenCanvas: class {},
+        createImageBitmap: async () => {
+            if (!woken) {
+                bitmapErrors++;
+                throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+            }
+            return { close() {} };
+        },
+        Worker: class {
+            onmessage!: (event: { data: unknown }) => void;
+            postMessage(job: GifJobData & { id: number }) {
+                const result = job.command === "capture" ? { pixels: currentPixels() } : runGifJob(job);
+                queueMicrotask(() => this.onmessage({ data: { id: job.id, ...result } }));
+            }
+            terminate() {}
+        }
+    });
+    return { mock, get bitmapErrors() { return bitmapErrors; } };
+}
+
+test("suspended metadata startup wakes frame 0 without black flicker on multi-frame video", async () => {
+    const red = new Uint8Array([255, 0, 0, 255]);
+    const green = new Uint8Array([0, 255, 0, 255]);
+    const blue = new Uint8Array([0, 0, 255, 255]);
+    const env = createSuspendedStartupMock(0.3, [red, green, blue]);
+    const gif = await context.gifTest.convertXVideoToGif(new Blob(["cellular-multi"]), env.mock.windowRef);
+    assert.deepEqual(env.mock.seeks.slice(0, 3), [0.05, 0, 0.05]);
+    assert.equal(env.bitmapErrors, 1);
+    const reader = new GifReader(new Uint8Array(await gif.arrayBuffer()));
+    assert.equal(reader.numFrames(), 3);
+    assert.deepEqual([0, 1, 2].map((i) => reader.frameInfo(i).delay), [5, 5, 20]);
+    const pixels = new Uint8Array(4);
+    for (const [i, expected] of [red, green, blue].entries()) {
+        reader.decodeAndBlitFrameRGBA(i, pixels);
+        assert.deepEqual(pixels, expected);
+    }
+});
+
+test("suspended metadata startup preserves a genuine black first frame without leaking wake frame", async () => {
+    const black = new Uint8Array([0, 0, 0, 255]);
+    const red = new Uint8Array([255, 0, 0, 255]);
+    const env = createSuspendedStartupMock(0.1, [black, red]);
+    const gif = await context.gifTest.convertXVideoToGif(new Blob(["cellular-black-first"]), env.mock.windowRef);
+    assert.deepEqual(env.mock.seeks, [0.05, 0, 0.05]);
+    assert.equal(env.bitmapErrors, 1);
+    const reader = new GifReader(new Uint8Array(await gif.arrayBuffer()));
+    assert.equal(reader.numFrames(), 2);
+    assert.deepEqual([0, 1].map((i) => reader.frameInfo(i).delay), [5, 5]);
+    const pixels = new Uint8Array(4);
+    reader.decodeAndBlitFrameRGBA(0, pixels);
+    assert.deepEqual(pixels, black);
+    reader.decodeAndBlitFrameRGBA(1, pixels);
+    assert.deepEqual(pixels, red);
+});
+
+test("suspended metadata startup wakes an ultra-short single-frame video using half duration", async () => {
+    const red = new Uint8Array([255, 0, 0, 255]);
+    const env = createSuspendedStartupMock(0.04, [red]);
+    const gif = await context.gifTest.convertXVideoToGif(new Blob(["cellular-short"]), env.mock.windowRef);
+    assert.deepEqual(env.mock.seeks, [0.02, 0]);
+    assert.equal(env.bitmapErrors, 1);
+    const reader = new GifReader(new Uint8Array(await gif.arrayBuffer()));
+    assert.equal(reader.numFrames(), 1);
+    assert.equal(reader.frameInfo(0).delay, 4);
+    const pixels = new Uint8Array(4);
+    reader.decodeAndBlitFrameRGBA(0, pixels);
+    assert.deepEqual(pixels, red);
+});

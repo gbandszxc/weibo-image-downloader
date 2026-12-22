@@ -26,6 +26,7 @@
 | 视频 | <https://x.com/risenishino/status/2114327272803242143> | 1 个视频 | `video.poster` = `pbs.twimg.com/media/HVeZbISb0AA465P.jpg`；接口 `media_url_https` 同源 |
 | GIF（`animated_gif`，2026-12-10 复测） | <https://x.com/desperatekisiel/status/2113589865807778210> | 1 个 GIF | `video.poster` = `pbs.twimg.com/tweet_video_thumb/HVT6xe7XIAArWIP.jpg` |
 | 移动端 GIF（2026-12-18） | <https://x.com/KE_1L/status/2133491608553501044> | 1 个 GIF，播放前后均应显示 `↓1` | 封面 `pbs.twimg.com/tweet_video_thumb/HZuvTf5a4AAH04U?format=jpg&name=large` 对应 `video.twimg.com/tweet_video/HZuvTf5a4AAH04U.mp4` |
+| 短 GIF 蜂窝挂起启动回归（2026-12-22） | <https://x.com/YuehuaSomniorum/status/2135034284188864958> | 1 个 GIF（0.3s、3 帧 H.264，480×480） | `video.twimg.com/tweet_video/HaEqW3zbkAAupm-.mp4`；蜂窝降级为 `preload="metadata"` 时用于回归首帧闪黑 |
 | 图片 | <https://x.com/TKWcos/status/2114300648644808715> | 2 张图片 | 列表 DOM `img[src*="pbs.twimg.com/media/"]?format=jpg&name=900x900` |
 | 新版 X 多图详情与预览（2026-12-10） | [推文详情](https://x.com/Leander45690/status/2130606422820089928) · [图片预览](https://x.com/Leander45690/status/2130606422820089928/photo/1) | 2 张图片 | 详情帖内图片、预览左栏轮播的 `img.src` |
 
