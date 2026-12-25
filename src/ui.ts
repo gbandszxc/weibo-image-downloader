@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n.ts";
 import { renderFilenameTemplate, DEFAULT_FILENAME_TEMPLATE } from "./utils.ts";
 import type { DownloadNamingContext } from "./utils.ts";
 import { bindMediaDragSelection } from "./media-drag-selection.ts";
@@ -122,19 +123,11 @@ interface ResolvedMediaItemsCacheEntry {
 }
 
 /** 文件名模板可用占位符（与 renderFilenameTemplate 支持的变量一致），供设置面板点击/拖拽回填。 */
-const FILENAME_PLACEHOLDERS: { token: string; desc: string }[] = [
-    { token: "{platform}", desc: "平台" },
-    { token: "{postId}", desc: "帖子ID" },
-    { token: "{index}", desc: "序号" },
-    { token: "{author}", desc: "作者" },
-    { token: "{source}", desc: "原文件名" },
-    { token: "{date}", desc: "发布日期" },
-    { token: "{time}", desc: "发布时间" }
-];
+const FILENAME_PLACEHOLDERS = Object.entries(t.placeholders).map(([key, desc]) => ({ token: `{${key}}`, desc }));
 
 /** 设置面板预览用的示例数据：与真实命名形态对齐（X 帖子ID 为 19 位长数字）。 */
 const FILENAME_PREVIEW_SAMPLES: Record<"weibo" | "x", { postId: string; author: string; source: string }> = {
-    weibo: { postId: "5123456789", author: "小明", source: "008abcly1gw91xyz" },
+    weibo: { postId: "5123456789", author: t.sampleAuthor, source: "008abcly1gw91xyz" },
     x: { postId: "1791782688123456789", author: "handle", source: "GkN9XYZaIAA" }
 };
 
@@ -147,7 +140,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
     const resolveFailureCooldowns = new WeakMap<object, Map<string, number>>();
     const buttonDetails = new WeakMap<HTMLElement, DownloadButtonDetails>();
     const postDownloads = new Map<string, DownloadTask>();
-    const downloadButtonTitle = "点击下载全部，右键或长按选择下载；Live Photo 会同时下载 JPG 和 MOV";
+    const downloadButtonTitle = t.downloadHint;
 
     function showToast(message: string, duration = 3000): void {
         const existing = documentRef.getElementById("weibo-img-toast");
@@ -158,6 +151,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
         const toast = documentRef.createElement("div");
         toast.id = "weibo-img-toast";
         (toast as HTMLElement & { role: string }).role = "status";
+        toast.lang = locale;
         toast.ariaLive = "polite";
 
         const closeBtn = documentRef.createElement("span");
@@ -191,7 +185,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
         if (!(config.FILENAME_TEMPLATE_X || "").includes("{author}")) {
             return;
         }
-        setTimeout(() => showToast("未能识别作者，命名模板中的 {author} 已省略"), 3400);
+        setTimeout(() => showToast(t.missingAuthor), 3400);
     }
 
     function findImagesInPost(container: Element): HTMLImageElement[] {
@@ -233,7 +227,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             mediaItems.push({
                 id: `dom-${mediaItems.length + 1}`,
                 kind: "image",
-                label: `图片 ${mediaItems.length + 1}`,
+                label: `${t.image} ${mediaItems.length + 1}`,
                 imageUrl: url,
                 videoUrl: null,
                 // 列表页实际渲染的缩略图，直接复用可命中浏览器缓存。
@@ -281,15 +275,9 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
         const details = buttonDetails.get(btn)!;
         const { postId, count } = details;
         const status = postDownloads.get(postId)?.status || "idle";
-        const labels: Partial<Record<DownloadStatus, string>> = {
-            selecting: "选择中",
-            downloading: "下载中",
-            completed: "完成",
-            failed: "失败",
-            started: "已发起"
-        };
+        const statusLabel = status === "idle" ? "" : t.status[status];
         const busy = status === "downloading" || status === "selecting";
-        const label = labels[status] || (count > 0 ? `↓${count}` : "↓...");
+        const label = statusLabel || (count > 0 ? `↓${count}` : "↓...");
         const labelChanged = btn.innerHTML !== label;
         const previousWidth = labelChanged && btn.isConnected ? btn.getBoundingClientRect().width : 0;
         if (labelChanged) {
@@ -300,10 +288,12 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
         btn.disabled = busy;
         btn.setAttribute("data-download-state", status);
         btn.setAttribute("aria-busy", String(busy));
-        btn.title = status === "started" ? "已发起下载"
-            : (status === "failed" ? "下载失败，请重试"
-                : (labels[status] ? `${labels[status]}${busy ? "，请稍候" : ""}` : downloadButtonTitle));
-        btn.setAttribute("aria-label", labels[status] ? btn.title : `下载 ${count} 个媒体项；${downloadButtonTitle}`);
+        btn.lang = locale;
+        btn.title = busy ? t.busyHint[status]
+            : status === "started" ? t.started
+            : status === "failed" ? t.retry
+            : statusLabel || downloadButtonTitle;
+        btn.setAttribute("aria-label", statusLabel ? btn.title : t.downloadLabel(count, downloadButtonTitle));
         if (previousWidth > 0 && typeof btn.animate === "function" &&
             !windowRef.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
             const nextWidth = btn.getBoundingClientRect().width;
@@ -399,6 +389,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
 
             const modal = documentRef.createElement("div");
             modal.className = "weibo-img-select-modal";
+            modal.lang = locale;
 
             const header = documentRef.createElement("div");
             header.className = "weibo-img-select-header";
@@ -406,10 +397,10 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const headerTitle = documentRef.createElement("div");
             headerTitle.className = "weibo-img-select-header-title";
             const titleText = documentRef.createElement("span");
-            titleText.textContent = "选择要下载的内容";
+            titleText.textContent = t.selectMedia;
             const countText = documentRef.createElement("span");
             countText.className = "weibo-img-select-count";
-            countText.textContent = `共 ${mediaItems.length} 项`;
+            countText.textContent = t.items(mediaItems.length);
             headerTitle.appendChild(titleText);
             headerTitle.appendChild(countText);
 
@@ -439,8 +430,8 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             mediaItems.forEach((item, index) => {
                 const typeKey = getMediaKindKey(item);
                 const typeText = typeKey === "video"
-                    ? "视频"
-                    : (typeKey === "gif" ? "GIF" : (typeKey === "livephoto" ? "LIVE" : "图片"));
+                    ? t.video
+                    : (typeKey === "gif" ? "GIF" : (typeKey === "livephoto" ? "LIVE" : t.image));
                 const entry = documentRef.createElement("label");
                 entry.className = typeKey === "image"
                     ? "weibo-img-select-item"
@@ -458,7 +449,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
 
                 const placeholder = documentRef.createElement("span");
                 placeholder.className = "weibo-img-select-placeholder";
-                placeholder.textContent = typeKey === "video" ? "▶" : (typeKey === "image" ? "无预览" : typeText);
+                placeholder.textContent = typeKey === "video" ? "▶" : (typeKey === "image" ? t.noPreview : typeText);
                 thumb.appendChild(placeholder);
 
                 // 缩略图仅用于回显：优先列表页同源缩略图，缺失时退回下载图，均不参与下载。
@@ -498,12 +489,12 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const cancelBtn = documentRef.createElement("button");
             cancelBtn.type = "button";
             cancelBtn.className = "weibo-img-select-btn weibo-img-select-btn-cancel";
-            cancelBtn.textContent = "取消";
+            cancelBtn.textContent = t.cancel;
 
             const confirmBtn = documentRef.createElement("button");
             confirmBtn.type = "button";
             confirmBtn.className = "weibo-img-select-btn weibo-img-select-btn-confirm";
-            confirmBtn.textContent = "下载所选";
+            confirmBtn.textContent = t.downloadSelected;
 
             actions.appendChild(cancelBtn);
             actions.appendChild(confirmBtn);
@@ -516,8 +507,8 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const updateSelectionState = (): void => {
                 const inputs = getInputs();
                 const selectedCount = inputs.filter((input) => input.checked).length;
-                toggleAllBtn.textContent = inputs.length > 0 && selectedCount === inputs.length ? "全不选" : "全选";
-                confirmBtn.textContent = selectedCount > 0 ? `下载所选 (${selectedCount})` : "下载所选";
+                toggleAllBtn.textContent = inputs.length > 0 && selectedCount === inputs.length ? t.deselectAll : t.selectAll;
+                confirmBtn.textContent = selectedCount > 0 ? `${t.downloadSelected} (${selectedCount})` : t.downloadSelected;
                 confirmBtn.disabled = selectedCount === 0;
             };
 
@@ -668,7 +659,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                 ).map((el) => Number(el.value));
 
                 if (selected.length === 0) {
-                    showToast("请至少选择一项内容");
+                    showToast(t.selectOne);
                     return;
                 }
 
@@ -724,12 +715,13 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
 
             const modal = documentRef.createElement("div");
             modal.className = "weibo-img-filename-modal";
+            modal.lang = locale;
 
             const header = documentRef.createElement("div");
             header.className = "weibo-img-filename-header";
             const title = documentRef.createElement("div");
             title.className = "weibo-img-filename-title";
-            title.textContent = "文件命名设置";
+            title.textContent = t.filenames;
             header.appendChild(title);
 
             const body = documentRef.createElement("div");
@@ -737,7 +729,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
 
             const hint = documentRef.createElement("div");
             hint.className = "weibo-img-filename-hint";
-            hint.textContent = "点击或拖动标签插入模板。扩展名由脚本自动添加。";
+            hint.textContent = t.templateHint;
             body.appendChild(hint);
 
             const createChip = (token: string, desc: string): HTMLButtonElement => {
@@ -745,7 +737,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                 chip.type = "button";
                 chip.className = "weibo-img-filename-chip";
                 chip.draggable = true;
-                chip.title = `${desc}（点击插入，或拖到输入框）`;
+                chip.title = t.insertHint(desc);
 
                 const tokenText = documentRef.createElement("code");
                 tokenText.textContent = token;
@@ -774,11 +766,11 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const formats = documentRef.createElement("details");
             formats.className = "weibo-img-filename-formats";
             const summary = documentRef.createElement("summary");
-            summary.textContent = "自定义日期和时间格式";
+            summary.textContent = t.formats;
             formats.appendChild(summary);
             const formatHint = documentRef.createElement("div");
             formatHint.className = "weibo-img-filename-hint";
-            formatHint.textContent = "默认按本地时间显示 yyyy-MM-dd 和 HH-mm-ss。可改写冒号后的格式，年用 yyyy 或 yy，月用 MM，日用 dd，时、分、秒用 HH、mm、ss。";
+            formatHint.textContent = t.formatHint;
             formats.appendChild(formatHint);
             const presets = documentRef.createElement("div");
             presets.className = "weibo-img-filename-chips";
@@ -803,7 +795,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                     const example = renderFilenameTemplate(input.value, {
                         platform: key, index: 1, publishedAt: FILENAME_PREVIEW_TIME, ...FILENAME_PREVIEW_SAMPLES[key]
                     }, (message) => warnings.add(message));
-                    previews[key]!.textContent = `示例：${example}`;
+                    previews[key]!.textContent = t.preview(example);
                     warns[key]!.textContent = [...warnings].join(" ");
                 });
             };
@@ -820,8 +812,8 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             };
 
             ([
-                { key: "weibo" as const, label: "微博文件名模板" },
-                { key: "x" as const, label: "X 文件名模板" }
+                { key: "weibo" as const, label: t.weiboTemplate },
+                { key: "x" as const, label: t.xTemplate }
             ]).forEach(({ key, label }) => {
                 const field = documentRef.createElement("div");
                 field.className = "weibo-img-filename-field";
@@ -833,6 +825,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
                 const input = documentRef.createElement("input");
                 input.type = "text";
                 input.className = "weibo-img-filename-input";
+                input.setAttribute("aria-label", label);
                 input.value = current[key];
                 input.placeholder = DEFAULT_FILENAME_TEMPLATE;
                 input.spellcheck = false;
@@ -866,17 +859,17 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             const resetBtn = documentRef.createElement("button");
             resetBtn.type = "button";
             resetBtn.className = "weibo-img-select-toggle-btn weibo-img-filename-reset";
-            resetBtn.textContent = "恢复默认";
+            resetBtn.textContent = t.reset;
 
             const cancelBtn = documentRef.createElement("button");
             cancelBtn.type = "button";
             cancelBtn.className = "weibo-img-select-btn weibo-img-select-btn-cancel";
-            cancelBtn.textContent = "取消";
+            cancelBtn.textContent = t.cancel;
 
             const confirmBtn = documentRef.createElement("button");
             confirmBtn.type = "button";
             confirmBtn.className = "weibo-img-select-btn weibo-img-select-btn-confirm";
-            confirmBtn.textContent = "保存";
+            confirmBtn.textContent = t.save;
 
             actions.appendChild(resetBtn);
             actions.appendChild(cancelBtn);
@@ -1010,7 +1003,7 @@ export function createUi({ config, utils, windowRef, documentRef, addStyle }: Ui
             } catch (error) {
                 utils.log("下载失败:", (error as Error).message);
                 task.status = "failed";
-                showToast("下载失败，请重试");
+                showToast(t.retry);
             } finally {
                 if (postDownloads.get(postId) === task) {
                     renderDownloadButton(btn);

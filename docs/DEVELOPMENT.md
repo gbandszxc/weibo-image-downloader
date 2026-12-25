@@ -18,6 +18,7 @@ bun run verify:dist
 ## 目录与测试结构
 
 - 源码位于 `src/`，全部为 TypeScript；测试（`tests/*.ts`）与源码同为 TypeScript
+- `src/i18n.ts` 集中维护中英文界面文案。页面加载时按 `navigator.languages` 的顺序匹配 `zh` 和 `en`，列表为空时读取 `navigator.language`，不支持的语言回退英语。`tests/settings.test.ts` 覆盖语言优先级、地区变体、回退及菜单切换后的语言与持久化状态。
 - 平台实现位于 `src/platforms/`，共享流程通过统一适配器调用
 - `bun run test:placement` 可单独校验微博/X 各页面按钮位置是否回归
 - `tests/filename-template.test.ts` 回归模板渲染、日期时间格式与错误提示、作者和发布时间提取，覆盖微博接口、移动端、页面时间和 X 推文 ID 回退。`tests/utils-download.test.ts` 同时验证 X 图片在直链下载忽略指定名称时，默认及自定义模板仍通过字节保存通道生效
@@ -29,3 +30,10 @@ bun run verify:dist
 - 发布产物位于 `dist/weibo-image-downloader.user.js`
 - 版本号以 `package.json` 为准，发布时需同步更新 Git tag、更新日志（`docs/CHANGELOG.md`）和最终 userscript `@version`
 - 发布前执行 `bun run verify:dist`，确认 `dist/` 产物已由当前源码重新生成且 metadata 一致
+
+## Greasy Fork 英文介绍
+
+- 保留 `scripts/build.mjs` 里的默认中文 `@name` 和 `@namespace`，以便脚本管理器识别已有安装。英文名称和摘要分别由 `@name:en` 和 `@description:en` 生成，构建后核对产物头部。详见 [Greasy Fork 元数据说明](https://greasyfork.org/en/help/meta-keys#meta-name-localized)。
+- 发布时保留默认中文介绍，在 Greasy Fork 的「附加信息」中添加 English 版本，选择 Markdown，参考 [英文使用指南](../README.en.md) 编写正文。后续直接在站点维护。可将草稿暂存在本地 `greasyfork/description.en.md`，该文件已被 Git 忽略。
+- 英文 FAQ 菜单指向 [README.en.md 的 FAQ](../README.en.md#faq)，发布前确认该文件和锚点在 `main` 分支可访问。
+- 对外分享用 [不带语言前缀的链接](https://greasyfork.org/scripts/568598)，让 Greasy Fork 按访问者的语言偏好选择站点语言。发布后分别检查 [简体中文](https://greasyfork.org/zh-CN/scripts/568598) 和 [English](https://greasyfork.org/en/scripts/568598) 两页的标题、摘要和正文。

@@ -1,3 +1,5 @@
+import { t } from "../i18n.ts";
+
 export type XMediaKind = "image" | "video" | "gif";
 
 export type XMediaItem = {
@@ -406,7 +408,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             const item = createMediaItem({
                 id: `dom-photo-${mediaItems.length + 1}`,
                 kind: "image",
-                label: `图片 ${mediaItems.length + 1}`,
+                label: `${t.image} ${mediaItems.length + 1}`,
                 url,
                 // 列表页已渲染的 img.src（通常 name=900x900），直接复用命中缓存。
                 thumbnailUrl: img.src,
@@ -433,7 +435,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             const item = createMediaItem({
                 id: `dom-${kind}-${mediaCount}`,
                 kind,
-                label: isGif ? `GIF ${mediaCount}` : `视频 ${mediaCount}`,
+                label: isGif ? `GIF ${mediaCount}` : `${t.video} ${mediaCount}`,
                 url,
                 thumbnailUrl: getXThumbnailUrl(poster),
                 fallbackExt: ".mp4"
@@ -774,7 +776,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             return createMediaItem({
                 id: item.id_str || `graphql-photo-${index + 1}`,
                 kind: "image",
-                label: `图片 ${index + 1}`,
+                label: `${t.image} ${index + 1}`,
                 url: getOriginalImageUrl(item.media_url_https),
                 thumbnailUrl: getXThumbnailUrl(item.media_url_https),
                 fallbackExt: ".jpg"
@@ -789,7 +791,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             return createMediaItem({
                 id: item.id_str || `graphql-quoted-photo-${index + 1}`,
                 kind: "image",
-                label: `图片 ${index + 1}`,
+                label: `${t.image} ${index + 1}`,
                 url: getOriginalImageUrl(item.media_url_https),
                 thumbnailUrl: getXThumbnailUrl(item.media_url_https),
                 fallbackExt: ".jpg"
@@ -810,7 +812,7 @@ export function createXPlatform({ config = {}, windowRef, fetchRef, log, getFile
             return createMediaItem({
                 id: item.id_str || `graphql-video-${index + 1}`,
                 kind: mediaType === "animated_gif" ? "gif" : "video",
-                label: mediaType === "animated_gif" ? `GIF ${index + 1}` : `视频 ${index + 1}`,
+                label: mediaType === "animated_gif" ? `GIF ${index + 1}` : `${t.video} ${index + 1}`,
                 url,
                 thumbnailUrl: getXThumbnailUrl(item.media_url_https),
                 fallbackExt: ".mp4"

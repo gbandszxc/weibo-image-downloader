@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n.ts";
 import cssText from "./style.css";
 import { CONFIG, DEFAULT_FILENAME_TEMPLATE } from "./config.ts";
 import { createUtils } from "./utils.ts";
@@ -106,7 +107,7 @@ function init(): void {
     }, 5000);
 
     ui.initPlatformObservers();
-    utils.log(`${utils.getCurrentPlatformDisplayName()}图片批量下载器初始化完成！`);
+    utils.log(t.ready(utils.getCurrentPlatformDisplayName()));
 }
 
 if (document.readyState === "loading") {
@@ -120,7 +121,7 @@ if (typeof GM_registerMenuCommand === "function") {
     let videoDownloadMenuRegistered = false;
 
     function getVideoDownloadMenuText(): string {
-        return `视频下载：[${runtimeConfig.ENABLE_VIDEO_DOWNLOAD ? "开启" : "关闭"}]`;
+        return t.menu(t.videos, runtimeConfig.ENABLE_VIDEO_DOWNLOAD);
     }
 
     function registerVideoDownloadMenu(): void {
@@ -141,17 +142,17 @@ if (typeof GM_registerMenuCommand === "function") {
             registerVideoDownloadMenu();
             if (ui) {
                 ui.refreshDownloadButtons();
-                ui.showToast(`视频下载已${nextValue ? "开启" : "关闭"}`);
+                ui.showToast(t.videosToggled(nextValue));
             }
         });
         videoDownloadMenuRegistered = true;
     }
 
-    GM_registerMenuCommand("刷新按钮", () => {
+    GM_registerMenuCommand(t.refresh, () => {
         ui.refreshDownloadButtons();
     });
 
-    GM_registerMenuCommand("文件命名设置", () => {
+    GM_registerMenuCommand(t.filenames, () => {
         ui.showFilenameSettingsModal({
             weibo: runtimeConfig.FILENAME_TEMPLATE_WEIBO,
             x: runtimeConfig.FILENAME_TEMPLATE_X
@@ -167,7 +168,7 @@ if (typeof GM_registerMenuCommand === "function") {
             runtimeConfig.FILENAME_TEMPLATE_WEIBO = result.weibo;
             runtimeConfig.FILENAME_TEMPLATE_X = result.x;
             const customized = result.weibo !== DEFAULT_FILENAME_TEMPLATE || result.x !== DEFAULT_FILENAME_TEMPLATE;
-            ui.showToast(customized ? "文件命名已保存，下载时立即生效" : "文件命名已恢复默认");
+            ui.showToast(customized ? t.filenamesSaved : t.filenamesReset);
         });
     });
 
@@ -183,14 +184,14 @@ if (typeof GM_registerMenuCommand === "function") {
             GM_unregisterMenuCommand(xGifMenuId);
         }
         xGifMenuId = GM_registerMenuCommand(
-            `X平台GIF自动转换：[${runtimeConfig.X_GIF_AUTO_CONVERT ? "开启" : "关闭"}]`,
+            t.menu(t.convertGif, runtimeConfig.X_GIF_AUTO_CONVERT),
             () => {
                 runtimeConfig.X_GIF_AUTO_CONVERT = !runtimeConfig.X_GIF_AUTO_CONVERT;
                 if (typeof GM_setValue === "function") {
                     GM_setValue(CONFIG.X_GIF_AUTO_CONVERT_SETTING_KEY, runtimeConfig.X_GIF_AUTO_CONVERT);
                 }
                 registerXGifMenu();
-                ui.showToast(`X平台GIF自动转换已${runtimeConfig.X_GIF_AUTO_CONVERT ? "开启" : "关闭"}`);
+                ui.showToast(t.gifToggled(runtimeConfig.X_GIF_AUTO_CONVERT));
             }
         );
         xGifMenuRegistered = true;
@@ -207,14 +208,14 @@ if (typeof GM_registerMenuCommand === "function") {
             GM_unregisterMenuCommand(livePhotoMergeMenuId);
         }
         livePhotoMergeMenuId = GM_registerMenuCommand(
-            `微博LivePhoto自动合并：[${runtimeConfig.LIVEPHOTO_AUTO_MERGE ? "开启" : "关闭"}]`,
+            t.menu(t.mergeLive, runtimeConfig.LIVEPHOTO_AUTO_MERGE),
             () => {
                 runtimeConfig.LIVEPHOTO_AUTO_MERGE = !runtimeConfig.LIVEPHOTO_AUTO_MERGE;
                 if (typeof GM_setValue === "function") {
                     GM_setValue(CONFIG.LIVEPHOTO_AUTO_MERGE_SETTING_KEY, runtimeConfig.LIVEPHOTO_AUTO_MERGE);
                 }
                 registerLivePhotoMergeMenu();
-                ui.showToast(`微博LivePhoto自动合并已${runtimeConfig.LIVEPHOTO_AUTO_MERGE ? "开启" : "关闭"}`);
+                ui.showToast(t.liveToggled(runtimeConfig.LIVEPHOTO_AUTO_MERGE));
             }
         );
         livePhotoMergeMenuRegistered = true;
@@ -248,9 +249,10 @@ if (typeof GM_registerMenuCommand === "function") {
         });
     }
 
-    GM_registerMenuCommand("常见问题", () => {
+    GM_registerMenuCommand(t.faq, () => {
         if (typeof GM_openInTab === "function") {
-            GM_openInTab("https://github.com/gbandszxc/weibo-image-downloader/blob/main/docs/FAQ.md", { active: true });
+            const faq = locale === "en" ? "README.en.md#faq" : "docs/FAQ.md";
+            GM_openInTab(`https://github.com/gbandszxc/weibo-image-downloader/blob/main/${faq}`, { active: true });
         }
     });
 }

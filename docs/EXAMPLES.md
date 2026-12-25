@@ -23,6 +23,7 @@
 
 | 场景 | 链接 | 实测媒体项 | 缩略图来源 |
 | --- | --- | --- | --- |
+| 英文使用指南配图（2026-12-25） | <https://x.com/taylorswift13/status/2128273056179065000> | 8 张图片，详情页显示 `↓8` | 右键按钮打开 `Choose media`，两行各 4 张缩略图，默认全选并显示 `Download (8)` |
 | 视频 | <https://x.com/risenishino/status/2114327272803242143> | 1 个视频 | `video.poster` = `pbs.twimg.com/media/HVeZbISb0AA465P.jpg`；接口 `media_url_https` 同源 |
 | GIF（`animated_gif`，2026-12-10 复测） | <https://x.com/desperatekisiel/status/2113589865807778210> | 1 个 GIF | `video.poster` = `pbs.twimg.com/tweet_video_thumb/HVT6xe7XIAArWIP.jpg` |
 | 移动端 GIF（2026-12-18） | <https://x.com/KE_1L/status/2133491608553501044> | 1 个 GIF，播放前后均应显示 `↓1` | 封面 `pbs.twimg.com/tweet_video_thumb/HZuvTf5a4AAH04U?format=jpg&name=large` 对应 `video.twimg.com/tweet_video/HZuvTf5a4AAH04U.mp4` |

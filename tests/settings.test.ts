@@ -4,6 +4,14 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { CONFIG } from "../src/config.ts";
+import { resolveLocale } from "../src/i18n.ts";
+
+test("browser preferences use the first supported locale and fall back to English", () => {
+    assert.equal(resolveLocale(["fr-FR", "zh-Hant-TW", "en"]), "zh-CN");
+    assert.equal(resolveLocale(["en-GB", "zh-CN"]), "en");
+    assert.equal(resolveLocale(["ja-JP"]), "en");
+    assert.equal(resolveLocale([]), "en");
+});
 
 test("X GIF menu uses the persisted setting and saves toggles immediately", async () => {
     const { outputFiles } = await build({
@@ -13,7 +21,11 @@ test("X GIF menu uses the persisted setting and saves toggles immediately", asyn
         format: "iife",
         loader: { ".css": "text" }
     });
-    for (const persistedValue of [undefined, false]) {
+    for (const { persistedValue, language, label, on, off } of [
+        { persistedValue: undefined, language: "zh-CN", label: "X平台GIF自动转换：", on: "开启", off: "关闭" },
+        { persistedValue: false, language: "zh-CN", label: "X平台GIF自动转换：", on: "开启", off: "关闭" },
+        { persistedValue: false, language: "en-US", label: "Convert X animations to GIF ", on: "On", off: "Off" }
+    ]) {
         const settings = new Map();
         if (persistedValue !== undefined) settings.set(CONFIG.X_GIF_AUTO_CONVERT_SETTING_KEY, persistedValue);
         const menus = new Map();
@@ -27,7 +39,7 @@ test("X GIF menu uses the persisted setting and saves toggles immediately", asyn
         };
         vm.runInNewContext(outputFiles![0].text, {
             document,
-            window: { document, location: { hostname: "x.com" }, fetch() {} },
+            window: { document, navigator: { language }, location: { hostname: "x.com" }, fetch() {} },
             GM_getValue(key: string, fallback: unknown) { return settings.has(key) ? settings.get(key) : fallback; },
             GM_setValue(key: string, value: unknown) { settings.set(key, value); },
             GM_registerMenuCommand(text: string, callback: () => void) { menus.set(++menuId, { text, callback }); return menuId; },
@@ -35,13 +47,12 @@ test("X GIF menu uses the persisted setting and saves toggles immediately", asyn
             setTimeout() {},
             console
         });
-        const gifMenu = [...menus.values()].find((menu) => menu.text.startsWith("X平台GIF自动转换"));
-        assert.equal(gifMenu.text, `X平台GIF自动转换：[${persistedValue === false ? "关闭" : "开启"}]`);
-        gifMenu.callback();
+        const gifMenu = () => [...menus.values()].find(menu => menu.text.startsWith(label));
+        assert.equal(gifMenu().text, `${label}[${persistedValue === false ? off : on}]`);
+        gifMenu().callback();
         assert.equal(settings.get(CONFIG.X_GIF_AUTO_CONVERT_SETTING_KEY), persistedValue === false);
         assert.equal(menus.size, 6, "含文件命名设置与常见问题菜单项");
-        assert.equal([...menus.values()].find((menu) => menu.text.startsWith("X平台GIF自动转换")).text,
-            `X平台GIF自动转换：[${persistedValue === false ? "开启" : "关闭"}]`);
+        assert.equal(gifMenu().text, `${label}[${persistedValue === false ? on : off}]`);
     }
 });
 

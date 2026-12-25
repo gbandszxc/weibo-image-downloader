@@ -1,3 +1,5 @@
+import { t } from "../i18n.ts";
+
 const IMAGE_SIZE_PATTERNS = ["thumb180", "thumb300", "square", "bmiddle", "mw690", "mw1024", "orj360", "orj480", "webp720"] as const;
 const VIDEO_FALLBACK_KEYS = [
     "mp4_2160p_mp4",
@@ -417,7 +419,7 @@ export function createWeiboPlatform({
         return {
             id,
             kind: "video",
-            label: `视频 ${index + 1}`,
+            label: `${t.video} ${index + 1}`,
             imageUrl: null,
             videoUrl,
             thumbnailUrl: thumbnailUrl || null,
@@ -469,7 +471,7 @@ export function createWeiboPlatform({
             return {
                 id: getFileBasenameFromUrl(imageUrl, `mix-${index + 1}`),
                 kind: "image",
-                label: `图片 ${index + 1}`,
+                label: `${t.image} ${index + 1}`,
                 imageUrl,
                 videoUrl: null,
                 thumbnailUrl: getWeiboThumbnailUrl(imageUrl),
@@ -499,7 +501,7 @@ export function createWeiboPlatform({
         const kind = isLivePhoto ? "livephoto" : (isGif ? "gif" : "image");
         const label = isLivePhoto
             ? `Live Photo ${index + 1}`
-            : (isGif ? `GIF ${index + 1}` : `图片 ${index + 1}`);
+            : (isGif ? `GIF ${index + 1}` : `${t.image} ${index + 1}`);
 
         return {
             id: picId,
@@ -1121,7 +1123,7 @@ export function createWeiboPlatform({
         const item = documentRef.createElement("div");
         item.setAttribute("role", "button");
         item.className = "woo-box-flex woo-box-alignCenter woo-pop-item-main woo-pop-item-main";
-        item.innerHTML = '<div class="woo-box-flex woo-box-column" style="width:100%"><div class="woo-box-flex woo-box-justifyBetween"><div>跳转原文</div></div><div class="_desc_1v5ao_2"></div></div>';
+        item.innerHTML = `<div class="woo-box-flex woo-box-column" style="width:100%"><div class="woo-box-flex woo-box-justifyBetween"><div>${t.originalPost}</div></div><div class="_desc_1v5ao_2"></div></div>`;
 
         item.addEventListener("click", (event) => {
             event.preventDefault();
@@ -1148,7 +1150,7 @@ export function createWeiboPlatform({
             const li = documentRef.createElement("li");
             const a = documentRef.createElement("a");
             a.href = "javascript:void(0);";
-            a.textContent = "跳转原文";
+            a.textContent = t.originalPost;
             a.addEventListener("click", (event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -1191,7 +1193,7 @@ export function createWeiboPlatform({
 
     return {
         id: "weibo",
-        displayName: "微博",
+        displayName: t.weibo,
         isSearchPage,
         isAvatarImage,
         getOriginalImageUrl,

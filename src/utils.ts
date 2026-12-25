@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { createPlatformAdapter } from "./platforms/index.ts";
 import type { PlatformAdapter } from "./platforms/index.ts";
 import { convertXVideoToGif } from "./x-gif.ts";
@@ -78,7 +79,7 @@ function formatPublicationTime(
     const fallback = DEFAULT_PUBLICATION_FORMATS[kind];
     let pattern = format ?? fallback;
     if (!pattern.match(FORMAT_FIELD)?.every((field) => field in fields)) {
-        onWarning?.(`{${kind}:${pattern}} 格式无效，将使用 ${fallback}。请检查大小写。`);
+        onWarning?.(t.invalidFormat(`{${kind}:${pattern}}`, fallback));
         pattern = fallback;
     }
     return pattern.replace(FORMAT_FIELD, (field) => String(fields[field]).padStart(field.length, "0"));
@@ -104,7 +105,7 @@ export function renderFilenameTemplate(template: string, vars: FilenameTemplateV
             return formatPublicationTime(vars.publishedAt, key, format, onWarning);
         }
         if (!(token in values)) {
-            onWarning?.(`未识别的占位符 ${token}，将保留在文件名中。`);
+            onWarning?.(t.unknownToken(token));
             return token;
         }
         return values[token];
@@ -355,7 +356,7 @@ export function createUtils({ config, windowRef, fetchRef, gmDownload, gmXmlhttp
         return (urls || []).map((url, index): UtilsMediaItem => ({
             id: `legacy-${index + 1}`,
             kind: "image",
-            label: `图片 ${index + 1}`,
+            label: `${t.image} ${index + 1}`,
             imageUrl: url,
             videoUrl: null,
             imageExt: getFileExtensionFromUrl(url, ".jpg"),
@@ -720,7 +721,7 @@ export function createUtils({ config, windowRef, fetchRef, gmDownload, gmXmlhttp
     async function downloadMediaItems(mediaItems: readonly UtilsMediaItem[] | null | undefined, postId: string, context?: DownloadNamingContext): Promise<DownloadResult> {
         if (!mediaItems || mediaItems.length === 0) {
             if (ui && typeof ui.showToast === "function") {
-                ui.showToast("未找到图片");
+                ui.showToast(t.noMedia);
             }
             return { successCount: 0, failedCount: 0, handedOffCount: 0 };
         }
@@ -728,7 +729,7 @@ export function createUtils({ config, windowRef, fetchRef, gmDownload, gmXmlhttp
         const jobs = buildMediaDownloadJobs(mediaItems, postId, context);
         if (jobs.length === 0) {
             if (ui && typeof ui.showToast === "function") {
-                ui.showToast("未找到图片");
+                ui.showToast(t.noMedia);
             }
             return { successCount: 0, failedCount: 0, handedOffCount: 0 };
         }
@@ -812,20 +813,20 @@ export function createUtils({ config, windowRef, fetchRef, gmDownload, gmXmlhttp
             const imageCount = jobs.filter((job) => job.type === "image").length;
             const videoCount = jobs.filter((job) => job.type === "video").length;
             if (jobs.length === mediaItems.length && imageCount > 0 && videoCount > 0) {
-                message = `已下载 ${imageCount} 张图片和 ${videoCount} 个视频`;
+                message = t.downloadedMixed(imageCount, videoCount);
             } else {
                 message = jobs.length === mediaItems.length
-                    ? (allVideos ? `已下载 ${jobs.length} 个视频` : `已下载 ${jobs.length} 张图片`)
-                    : `已下载 ${mediaItems.length} 个媒体项，共 ${jobs.length} 个文件`;
+                    ? (allVideos ? t.downloadedVideos(jobs.length) : t.downloadedImages(jobs.length))
+                    : t.downloadedItems(mediaItems.length, jobs.length);
             }
         } else if (successCount === 0) {
-            message = `下载失败，共 ${failedCount} 个文件未完成`;
+            message = t.failed(failedCount);
         } else {
-            message = `已下载 ${successCount} 个文件，${failedCount} 个失败`;
+            message = t.partial(successCount, failedCount);
         }
 
         if (handedOffCount > 0) {
-            message = `已发起 ${successCount} 个文件的下载${failedCount > 0 ? `，${failedCount} 个失败` : ""}`;
+            message = t.handedOff(successCount, failedCount);
         }
         log(message);
         if (ui && typeof ui.showToast === "function") {

@@ -177,6 +177,7 @@ test("click feedback precedes media resolution and prevents same-post duplicates
     const other = h.addPost("2");
     const completion = button.fire("pointerup");
     assert.equal(button.innerHTML, "下载中");
+    assert.equal(button.attributes["aria-label"], "下载中，请稍候");
     assert.equal(button.disabled, true);
     assert.equal(h.calls.length, 0);
     assert.equal(other.button.disabled, false);

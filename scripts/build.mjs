@@ -21,9 +21,11 @@ const isWatchMode = process.argv.includes("--watch");
 const metadataLines = [
   "// ==UserScript==",
   "// @name         微博/X图片批量下载器",
+  "// @name:en      Weibo & X Media Downloader",
   "// @namespace    http://tampermonkey.net/",
   `// @version      ${version}`,
   "// @description  一键下载微博和X帖子中的所有图片为原图，可选开启视频下载",
+  "// @description:en Save full-resolution images, GIFs, and Live Photos from Weibo and X (Twitter). Download all media in a post or select individual items. Videos are optional.",
   "// @author       gbandszxc",
   "// @match        https://weibo.com/*",
   "// @match        https://www.weibo.com/*",

@@ -15,3 +15,6 @@ Thumbs.db
 .zcodeignore
 .subdriver/
 .tmp-livephoto-samples/
+
+# Greasy Fork 站点介绍的本地草稿
+/greasyfork/description.en.md
