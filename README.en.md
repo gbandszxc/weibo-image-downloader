@@ -16,7 +16,7 @@ The script checks your browser’s preferred languages in order. It uses Simplif
 
 ## Download media from a post
 
-<img src="docs/screenshots/x_dl_button.png" alt="Orange ↓8 download button next to Taylor Swift’s name on X" width="40%">
+<img src="docs/screenshots/x_dl_button.png" alt="Taylor Swift’s full X post with the orange ↓8 button beside the date and two photos visible in the carousel" width="70%">
 
 Look for the orange **`↓N`** button. On Weibo, it usually appears near the post actions. On X, it’s next to the author or timestamp, or just before the **More** menu. The number updates as media loads. By default, it counts images, GIFs, and Live Photos. A post with only a video gets a button when you turn on **Include videos**.
 

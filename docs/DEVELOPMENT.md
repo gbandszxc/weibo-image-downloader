@@ -35,5 +35,6 @@ bun run verify:dist
 
 - 保留 `scripts/build.mjs` 里的默认中文 `@name` 和 `@namespace`，以便脚本管理器识别已有安装。英文名称和摘要分别由 `@name:en` 和 `@description:en` 生成，构建后核对产物头部。详见 [Greasy Fork 元数据说明](https://greasyfork.org/en/help/meta-keys#meta-name-localized)。
 - 发布时保留默认中文介绍，在 Greasy Fork 的「附加信息」中添加 English 版本，选择 Markdown，参考 [英文使用指南](../README.en.md) 编写正文。后续直接在站点维护。可将草稿暂存在本地 `greasyfork/description.en.md`，该文件已被 Git 忽略。
+- Greasy Fork 的附件栏由所有语言共用。中文正文引用微博截图，英文正文引用 X 截图。换图时先上传附件并保存，复制站内原图链接，在对应语言的「附加信息」里用可点击的图片展示。预览确认后，在下一次保存时取消共享栏的重复图片，保留历史版本中的原图。分别打开中英文页面，确认每页只显示对应的两张图且能点击查看原图。
 - 英文 FAQ 菜单指向 [README.en.md 的 FAQ](../README.en.md#faq)，发布前确认该文件和锚点在 `main` 分支可访问。
 - 对外分享用 [不带语言前缀的链接](https://greasyfork.org/scripts/568598)，让 Greasy Fork 按访问者的语言偏好选择站点语言。发布后分别检查 [简体中文](https://greasyfork.org/zh-CN/scripts/568598) 和 [English](https://greasyfork.org/en/scripts/568598) 两页的标题、摘要和正文。
